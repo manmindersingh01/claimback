@@ -1,26 +1,43 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-archivo), var(--font-inter), sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Wise-style tokens, measured from wise.com on 7 Dec 2026. */
+@theme {
+  --color-forest: #163300;
+  --color-forest-2: #24450c;
+  --color-lime: #9fe870;
+  --color-lime-hover: #80e142;
+  --color-lime-soft: #e2f6d5;
+  --color-ink: #0e0f0c;
+  --color-ink-2: #454745;
+  --color-ink-3: #6a6c6a;
+  --color-on-forest: #e8ebe6;
+  --color-on-forest-2: #a8b4a0;
+  --color-edge: #868685;
+  --color-line: #e8ebe6;
+  --color-canvas: #f2f4ef;
+  --color-pos: #2f5711;
+  --color-pos-bg: #e2f6d5;
+  --color-neg: #a8200d;
+  --color-neg-bg: #fdecea;
+  --color-warn: #4a3a00;
+  --color-warn-bg: #fff6d6;
+  --color-info: #0b4c72;
+  --color-info-bg: #ebf8ff;
+}
+
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #ffffff;
+  color: #0e0f0c;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }

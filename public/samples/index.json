@@ -1,0 +1,61 @@
+{
+  "circulars": [
+    {
+      "id": "s1",
+      "file": "s1-winter-care-body-lotion.pdf",
+      "label": "Winter Care: Body Lotion slabs (PDF)"
+    },
+    {
+      "id": "s2",
+      "file": "s2-face-wash-offer.pdf",
+      "label": "Face Wash Rs 4 off (PDF)"
+    },
+    {
+      "id": "s3",
+      "file": "s3-shampoo-buy12-get1.txt",
+      "label": "Shampoo buy 12 get 1 (email text)"
+    },
+    {
+      "id": "s4",
+      "file": "s4-dishwash-retailer-target.pdf",
+      "label": "Dishwash retailer target (PDF)"
+    },
+    {
+      "id": "s5",
+      "file": "s5-toothpaste-whatsapp.txt",
+      "label": "Toothpaste, Hinglish WhatsApp (text)"
+    },
+    {
+      "id": "s5img",
+      "file": "s5-toothpaste-whatsapp.png",
+      "label": "Toothpaste, WhatsApp screenshot (image)"
+    },
+    {
+      "id": "s6",
+      "file": "s6-detergent-unclear.txt",
+      "label": "Detergent: dates and case size missing"
+    },
+    {
+      "id": "s7",
+      "file": "s7-price-revision.pdf",
+      "label": "Price revision letter (not a scheme)"
+    },
+    {
+      "id": "s8",
+      "file": "s8-shelf-visibility.txt",
+      "label": "Shelf display payment (cannot calculate)"
+    },
+    {
+      "id": "s9",
+      "file": "s9-body-lotion-400-conflict.pdf",
+      "label": "Body Lotion 400ml: conflicting end dates (PDF)"
+    },
+    {
+      "id": "s10",
+      "file": "s10-bundle-offer.txt",
+      "label": "Bundle across two products (cannot calculate)"
+    }
+  ],
+  "register": "sales-register-nov-2026.xlsx",
+  "claims": "claim-filed-winter-care.xlsx"
+}

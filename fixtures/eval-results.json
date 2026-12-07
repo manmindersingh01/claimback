@@ -1,0 +1,478 @@
+{
+  "at": "2026-12-07T15:34:05.580Z",
+  "summary": {
+    "runs": 3,
+    "circularRuns": 33,
+    "correct": 18,
+    "correctFlagged": 15,
+    "caught": 0,
+    "confidentWrong": 0,
+    "errors": 0,
+    "schemeTotalsRight": 18,
+    "schemeRuns": 18,
+    "registerOk": true,
+    "claimCheck": "54/54 invoices given the right verdict",
+    "avgCircularUsd": 0.004786605713939394,
+    "avgCircularSeconds": 4.852090909090909,
+    "sheetMappingUsd": 0.00066659,
+    "totalUsd": 0.15870422656000002,
+    "minutes": 0.8076
+  },
+  "scores": [
+    {
+      "id": "s1",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.00493225,
+      "seconds": 4.036,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 4202951,
+      "expectedTotalPaise": 4202951
+    },
+    {
+      "id": "s1",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.006338858,
+      "seconds": 3.81,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 4202951,
+      "expectedTotalPaise": 4202951
+    },
+    {
+      "id": "s1",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.004691292,
+      "seconds": 4.905,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 4202951,
+      "expectedTotalPaise": 4202951
+    },
+    {
+      "id": "s2",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.0059923500000000005,
+      "seconds": 5.802,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 554800,
+      "expectedTotalPaise": 554800
+    },
+    {
+      "id": "s2",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.003132288,
+      "seconds": 4.052,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 554800,
+      "expectedTotalPaise": 554800
+    },
+    {
+      "id": "s2",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.00301551736,
+      "seconds": 4.234,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 554800,
+      "expectedTotalPaise": 554800
+    },
+    {
+      "id": "s3",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.00686745,
+      "seconds": 3.221,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "quote: Products: the quoted words are not in the circular",
+        "quote: Slab 1: the quoted words are not in the circular",
+        "disagreement: Slabs: the two readings differ"
+      ],
+      "totalPaise": 774552,
+      "expectedTotalPaise": 774552
+    },
+    {
+      "id": "s3",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.010108532,
+      "seconds": 7.255,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "quote: Products: the quoted words are not in the circular"
+      ],
+      "totalPaise": 774552,
+      "expectedTotalPaise": 774552
+    },
+    {
+      "id": "s3",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.004993359,
+      "seconds": 2.116,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "disagreement: Slabs: the two readings differ"
+      ],
+      "totalPaise": 774552,
+      "expectedTotalPaise": 774552
+    },
+    {
+      "id": "s4",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.00637434,
+      "seconds": 6.726,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 112924,
+      "expectedTotalPaise": 112924
+    },
+    {
+      "id": "s4",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.0066826,
+      "seconds": 6.651,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 112924,
+      "expectedTotalPaise": 112924
+    },
+    {
+      "id": "s4",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.005657402000000001,
+      "seconds": 3.485,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 112924,
+      "expectedTotalPaise": 112924
+    },
+    {
+      "id": "s5",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.003433488,
+      "seconds": 4.788,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s5",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.00404135,
+      "seconds": 3.591,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s5",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.004725564,
+      "seconds": 4.671,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s5img",
+      "kind": "scheme",
+      "run": 0,
+      "usd": 0.004456117,
+      "seconds": 8.84,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s5img",
+      "kind": "scheme",
+      "run": 1,
+      "usd": 0.0041417243999999995,
+      "seconds": 9.259,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s5img",
+      "kind": "scheme",
+      "run": 2,
+      "usd": 0.0038306319999999996,
+      "seconds": 5.217,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": 163440,
+      "expectedTotalPaise": 163440
+    },
+    {
+      "id": "s6",
+      "kind": "unclear",
+      "run": 0,
+      "usd": 0.0025912184000000003,
+      "seconds": 5.756,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "quote: Starts: no sentence in the circular backs this",
+        "quote: Ends: no sentence in the circular backs this",
+        "question: The circular leaves this unclear (The circular says 'Valid this month' but does not state the month or year. Which month does this scheme apply to?)",
+        "case size missing: ZENVIO DETERGENT POWDER 1 KG",
+        "cannot approve: Enter the scheme's start and end dates."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s6",
+      "kind": "unclear",
+      "run": 1,
+      "usd": 0.003321942,
+      "seconds": 3.154,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "quote: Starts: no sentence in the circular backs this",
+        "quote: Ends: no sentence in the circular backs this",
+        "question: The circular leaves this unclear (What is the exact start date of the scheme? The circular says 'Valid this month' but does not give a day.)",
+        "question: The circular leaves this unclear (What is the exact end date of the scheme? The circular says 'Valid this month' but does not give a day.)",
+        "question: The circular leaves this unclear (What is the last date to submit the claim?)",
+        "case size missing: ZENVIO DETERGENT POWDER 1 KG",
+        "cannot approve: Enter the scheme's start and end dates."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s6",
+      "kind": "unclear",
+      "run": 2,
+      "usd": 0.0027675,
+      "seconds": 3.974,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "quote: Starts: no sentence in the circular backs this",
+        "quote: Ends: no sentence in the circular backs this",
+        "question: The circular leaves this unclear (The circular says 'Valid this month' but does not state the month or year. Which month and year does the scheme run in?)",
+        "case size missing: ZENVIO DETERGENT POWDER 1 KG",
+        "cannot approve: Enter the scheme's start and end dates."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s7",
+      "kind": "not_scheme",
+      "run": 0,
+      "usd": 0.003731436,
+      "seconds": 4.817,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s7",
+      "kind": "not_scheme",
+      "run": 1,
+      "usd": 0.005195186,
+      "seconds": 5.051,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s7",
+      "kind": "not_scheme",
+      "run": 2,
+      "usd": 0.005300035999999999,
+      "seconds": 9.289,
+      "fieldDiffs": [],
+      "outcome": "correct",
+      "flags": [],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s8",
+      "kind": "unsupported",
+      "run": 0,
+      "usd": 0.00422178,
+      "seconds": 2.781,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "question: The circular leaves this unclear (Does the 12 facings requirement mean 12 facings of Body Lotion and 12 facings of Face Wash separately, or 12 facings combined across both products?)",
+        "question: The circular leaves this unclear (Are pack sizes for Body Lotion and Face Wash specified anywhere, or do all pack sizes qualify?)",
+        "unsupported: Part of this scheme cannot be calculated",
+        "cannot approve: The rule has no slabs."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s8",
+      "kind": "unsupported",
+      "run": 1,
+      "usd": 0.003895,
+      "seconds": 6.21,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "question: The circular leaves this unclear (Does the 12 facings requirement mean 12 facings of Body Lotion and 12 facings of Face Wash separately, or 12 facings combined across both products?)",
+        "question: The circular leaves this unclear (Are pack sizes for Body Lotion and Face Wash specified anywhere, or does any pack size qualify?)",
+        "unsupported: Part of this scheme cannot be calculated",
+        "cannot approve: The rule has no slabs."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s8",
+      "kind": "unsupported",
+      "run": 2,
+      "usd": 0.007810786000000001,
+      "seconds": 6.664,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "products: The two readings pick different products",
+        "not a scheme"
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s9",
+      "kind": "unclear",
+      "run": 0,
+      "usd": 0.003421348,
+      "seconds": 4.752,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "question: The circular leaves this unclear (The scheme period in the table says 01.11.2026 - 25.11.2026, but the letter says valid from 1st November to 30th November 2026. Which end date is correct?)"
+      ],
+      "totalPaise": 196000,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s9",
+      "kind": "unclear",
+      "run": 1,
+      "usd": 0.003611754,
+      "seconds": 2.178,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "question: The circular leaves this unclear (The scheme period in the table says 01.11.2026 - 25.11.2026, but the text above says valid from 1st November to 30th November 2026. Which end date is correct?)"
+      ],
+      "totalPaise": 196000,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s9",
+      "kind": "unclear",
+      "run": 2,
+      "usd": 0.00527159,
+      "seconds": 2.623,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "question: The circular leaves this unclear (The scheme period in the table says 01.11.2026 - 25.11.2026, but the letter says valid from 1st November to 30th November 2026. Which end date applies?)"
+      ],
+      "totalPaise": 196000,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s10",
+      "kind": "unsupported",
+      "run": 0,
+      "usd": 0.0034075064,
+      "seconds": 2.874,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "disagreement: Slabs: the two readings differ",
+        "unsupported: Part of this scheme cannot be calculated",
+        "cannot approve: The rule has no slabs."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s10",
+      "kind": "unsupported",
+      "run": 1,
+      "usd": 0.00333816,
+      "seconds": 4.614,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "disagreement: Slabs: the two readings differ",
+        "unsupported: Part of this scheme cannot be calculated",
+        "cannot approve: The rule has no slabs."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    },
+    {
+      "id": "s10",
+      "kind": "unsupported",
+      "run": 2,
+      "usd": 0.006657632,
+      "seconds": 2.723,
+      "fieldDiffs": [],
+      "outcome": "correct_flagged",
+      "flags": [
+        "disagreement: Slabs: the two readings differ",
+        "unsupported: Part of this scheme cannot be calculated",
+        "cannot approve: The rule has no slabs."
+      ],
+      "totalPaise": null,
+      "expectedTotalPaise": null
+    }
+  ]
+}
