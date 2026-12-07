@@ -143,7 +143,7 @@ export function StepCircular({
           </div>
         </div>
         <div className="mt-6 rounded-3xl bg-canvas px-5 py-1">
-          <Fact label="Rules quoted word for word from the circular" value={`${quoted} of ${money.length}`} tone={quoted === money.length ? "good" : "warn"} />
+          <Fact label="Rules cited word for word from the circular" value={`${quoted} of ${money.length}`} tone={quoted === money.length ? "good" : "warn"} />
           <Fact
             label="Second, independent reading"
             value={!a.second ? "Failed" : a.disagreements.length === 0 ? "Agrees on every rule" : `Differs on ${a.disagreements.length}`}
@@ -362,9 +362,12 @@ function SchemeList({ doc, onPick, onReset, error }: { doc: DocumentAnalysis; on
   const shown = all ? doc.schemes : calculable;
   const images = doc.pages.filter((p) => p.transcribed && p.layerText.replace(/\s+/g, "").length < 200).length;
   const paged = doc.kind === "pdf" && doc.pageCount > 1;
+  const copied = doc.pages.filter((p) => p.transcribed).length;
   const source =
     doc.kind === "pdf"
-      ? `${doc.pageCount} page${doc.pageCount === 1 ? "" : "s"}${images ? `, ${images} of them mostly images, read by AI` : ""}`
+      ? `${doc.pageCount} page${doc.pageCount === 1 ? "" : "s"}, ${
+          copied === 0 ? "text taken from the PDF" : `${copied === doc.pageCount ? "each" : `${copied}`} read from the page image${images ? ` (${images} with tables or text only in pictures)` : ""}`
+        }`
       : doc.kind === "image"
         ? "Image, transcribed by AI"
         : "Pasted or text file";

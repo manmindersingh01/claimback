@@ -73,7 +73,7 @@ export function Shell({
         {below}
       </main>
       <footer className="mx-auto max-w-6xl px-4 pb-10 text-center text-sm text-ink-3 sm:px-6">
-        The AI reads the circular and the spreadsheet headings. Every rupee is worked out by plain code from the rule you approve. Sample data is fictional.
+        The AI only reads words, and every rule it reads is cited. Every rupee is worked out by plain code from the rule you approve. The built-in samples are made up.
       </footer>
     </div>
   );

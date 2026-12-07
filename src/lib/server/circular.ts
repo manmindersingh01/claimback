@@ -123,7 +123,10 @@ export async function analyzeShort(
     src.kind === "pdf" && layers?.length
       ? layers.map((t, i) => ({ n: i + 1, text: t, layerText: t, transcribed: false }))
       : [{ n: 1, text: src.text, layerText: "", transcribed: src.transcribed }];
-  const [list, reading] = await Promise.allSettled([findSchemes(pages), readAndCheck(`<circular>\n${src.text}\n</circular>`, src.text)]);
+  const [list, reading] = await Promise.allSettled([
+    findSchemes(pages),
+    readAndCheck(`<circular>\n${src.text}\n</circular>`, src.text, src.kind === "pdf" ? pages : undefined),
+  ]);
   const listUsage = list.status === "fulfilled" ? list.value.usage : [];
   if (list.status === "fulfilled" && list.value.schemes.length >= 2) {
     const readUsage = reading.status === "fulfilled" ? reading.value.usage : [];

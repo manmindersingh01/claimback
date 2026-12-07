@@ -281,13 +281,13 @@ export default function Home() {
   const heads: Record<StepId, { title: string; subtitle: string }> = {
     circular: {
       title: "Check the claim before you file it",
-      subtitle: "Upload the company's scheme circular. Two AI models read it, and every rule they find has to quote the circular word for word.",
+      subtitle: "Upload the company's scheme circular, of any length. Every rule must be cited to the exact words it came from; anything that cannot be cited is rejected.",
     },
     register: { title: "Now your sales", subtitle: "The item-wise sales register for the scheme period, exported from Tally or your billing software." },
     claim: { title: "What did you claim?", subtitle: "Optional. Add the claim sheet you prepared, and ClaimBack shows what you missed and what the company will reject." },
     review: {
       title: "Check the rule",
-      subtitle: "Each rule is tied to the sentence it came from. Settle anything flagged, then approve. Nothing is calculated before that.",
+      subtitle: "Each rule shows the words and page it came from. Settle anything flagged, then approve. Nothing is calculated before that.",
     },
     result: {
       title: result ? formatPaise(result.totalPaise) : "Result",

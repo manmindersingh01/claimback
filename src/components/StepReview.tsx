@@ -66,7 +66,7 @@ export function StepReview(props: {
                   Nothing is calculated until each one is settled below.
                 </Alert>
               ) : (
-                <Alert tone="positive" title="Every rule is quoted from the circular and both readings agree">
+                <Alert tone="positive" title="Every rule is cited from the circular and both readings agree">
                   Click any rule to see the sentence it comes from.
                 </Alert>
               )}
