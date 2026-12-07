@@ -140,7 +140,7 @@ The app shows the cost of each step on screen.
 | Run | Readings | Correct, nothing flagged | Correct, flagged | Wrong but caught | Confident wrong | Totals right to the paisa | Filed-claim verdicts |
 |---|---|---|---|---|---|---|---|
 | Thinking on, strict schema (first settings) | 33 | 10 | 18 | 5 | **0** | 13 of 18 | 54 of 54 |
-| Thinking off, JSON mode (current settings) | _fill from `fixtures/eval-results.json`_ | | | | | | |
+| Thinking off, JSON mode (current settings) | 33 | 18 | 15 | 0 | **0** | 18 of 18 | 54 of 54 |
 
 **Bad inputs** (each gives a clear message and no number): a sales register uploaded as the circular, a circular uploaded as the register, an empty or whitespace-only file, a .docx, a file over 4 MB, a damaged PDF, an empty spreadsheet (refused before any model call), a price list (flagged as not a scheme), a scheme with no dates (approval blocked until a person enters them).
 

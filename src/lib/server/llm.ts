@@ -28,6 +28,10 @@ const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 
+// Each model call, retries included, must finish within this time. Two calls in a row (transcribe, then read)
+// still end before the routes' maxDuration (120 s for circulars, 60 s for sheets), so the host never cuts a request off.
+const CALL_BUDGET_MS = 50_000;
+
 export interface Usage {
   step: string;
   model: string;
@@ -75,20 +79,25 @@ function toMessages(system: string, content: Content) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** One HTTP call with retries for rate limits, server errors and dropped connections. */
-async function call(body: Record<string, unknown>): Promise<ChatResponse> {
+const tooSlow = () => new LlmError("The AI service is too slow right now. Try again in a minute.", 504);
+
+/** One HTTP call with retries for rate limits, server errors and dropped connections, all within the deadline. */
+async function call(body: Record<string, unknown>, deadline: number): Promise<ChatResponse> {
   const key = apiKey();
   for (let attempt = 0; ; attempt++) {
+    const left = deadline - Date.now();
+    if (left < 2_000) throw tooSlow();
     let res: Response;
     try {
       res = await fetch(ENDPOINT, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "ClaimBack" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(110_000),
+        signal: AbortSignal.timeout(left),
       });
     } catch {
-      if (attempt < 2) {
+      if (deadline - Date.now() < 2_000) throw tooSlow();
+      if (attempt < 2 && deadline - Date.now() > 10_000) {
         await sleep(1500 * (attempt + 1));
         continue;
       }
@@ -97,7 +106,7 @@ async function call(body: Record<string, unknown>): Promise<ChatResponse> {
     const json = (await res.json().catch(() => ({}))) as ChatResponse;
     if (res.ok && !json.error) return json;
     const status = res.ok ? Number(json.error?.code) || 502 : res.status;
-    if ((status === 429 || status >= 500) && attempt < 2) {
+    if ((status === 429 || status >= 500) && attempt < 2 && deadline - Date.now() > 10_000) {
       await sleep(2000 * (attempt + 1));
       continue;
     }
@@ -132,6 +141,7 @@ export async function structured<S extends z.ZodType>(opts: {
   maxTokens?: number;
 }): Promise<{ data: z.infer<S>; usage: Usage }> {
   const started = Date.now();
+  const deadline = started + CALL_BUDGET_MS;
   const { $schema: _drop, ...schema } = z.toJSONSchema(opts.schema, { target: "draft-7" }) as Record<string, unknown>;
   void _drop;
   const format = opts.format ?? "schema";
@@ -153,7 +163,7 @@ export async function structured<S extends z.ZodType>(opts: {
       seed: 7,
       max_tokens: opts.maxTokens ?? 8000,
       usage: { include: true },
-    });
+    }, deadline);
     const u = usageOf(opts.step, opts.model, r, started);
     totals.input += u.inputTokens;
     totals.output += u.outputTokens;
@@ -190,7 +200,7 @@ export async function plainText(opts: { step: string; model: string; system: str
     seed: 7,
     max_tokens: 8000,
     usage: { include: true },
-  });
+  }, started + CALL_BUDGET_MS);
   const choice = r.choices?.[0];
   if (choice?.finish_reason === "content_filter") throw new LlmError("The AI declined to transcribe this document.", 422);
   return { text: (choice?.message?.content ?? "").trim(), usage: usageOf(opts.step, opts.model, r, started) };
