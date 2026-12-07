@@ -1,7 +1,7 @@
 import type { ApprovedRule, Basis, Measure, ProductDecision, SalesLine, SchemeReading, Slab } from "./types";
 import { canonicalChannel, nameMatches, nameTokens, productKey, quoteFound } from "./normalize";
 import { pickSlab } from "./engine";
-import { citePage, numberInQuote, quoteInSource, type SourcePage } from "./cite";
+import { citePage, foreignPart, numberInQuote, quoteInSource, type SchemeScope, type SourcePage } from "./cite";
 
 /*
  * Everything between "the model read the circular" and "a person approved the rule":
@@ -107,7 +107,11 @@ export interface RejectedField {
  * Outlets, "counted per" and "measured in" cannot simply be emptied (an empty outlet list would mean
  * "all outlets"), so those stay in place and are raised for the person to confirm instead.
  */
-export function enforceCitations(r: SchemeReading, source: string, pages?: SourcePage[]): { reading: SchemeReading; rejected: RejectedField[] } {
+/**
+ * Removes every value that cannot be cited and says why. With a scope (one scheme read out of pages that hold
+ * several), a money value must also be quoted from that scheme's own part of the page, not another scheme's.
+ */
+export function enforceCitations(r: SchemeReading, source: string, pages?: SourcePage[], scope?: SchemeScope): { reading: SchemeReading; rejected: RejectedField[] } {
   if (!r.isScheme) return { reading: r, rejected: [] };
   const ok = (q: string) => !!q.trim() && quoteInSource(q, source, pages);
   const rejected: RejectedField[] = [];
@@ -121,6 +125,14 @@ export function enforceCitations(r: SchemeReading, source: string, pages?: Sourc
     });
   // A value is cited only if its quote is in the circular and every number it claims is written in that quote.
   const NUMBERS_MISSING = "its numbers are not in the words it quotes";
+  // The reason a quote belongs to another scheme on the same pages, or null when it is this scheme's or shared.
+  const elsewhere = (quote: string): string | null => {
+    if (!scope || !pages) return null;
+    const f = foreignPart(quote, pages, scope);
+    if (!f) return null;
+    const names = f.owners.map((k) => `"${scope.titles[k] ?? k}"`).join(", ");
+    return `those words are in the part of page ${f.page} that belongs to another scheme, ${names}`;
+  };
   const out: SchemeReading = JSON.parse(JSON.stringify(r));
 
   const scalars = [
@@ -156,6 +168,11 @@ export function enforceCitations(r: SchemeReading, source: string, pages?: Sourc
       reject("slab", "Slab", slabText(s), s.quote, NUMBERS_MISSING);
       return false;
     }
+    const why = elsewhere(s.quote);
+    if (why) {
+      reject("slab", "Slab", slabText(s), s.quote, why);
+      return false;
+    }
     return true;
   });
   out.caseSizes = out.caseSizes.filter((c) => {
@@ -163,9 +180,12 @@ export function enforceCitations(r: SchemeReading, source: string, pages?: Sourc
     reject("case", "Case size", `${c.product}: ${c.units} units`, c.quote, ok(c.quote) ? NUMBERS_MISSING : undefined);
     return false;
   });
-  if (out.capPerRetailer.value !== null && ok(out.capPerRetailer.quote) && !numberInQuote(out.capPerRetailer.value, out.capPerRetailer.quote)) {
-    reject("capPerRetailer", "Cap per retailer", String(out.capPerRetailer.value), out.capPerRetailer.quote, NUMBERS_MISSING);
-    out.capPerRetailer = { value: null, quote: "" };
+  if (out.capPerRetailer.value !== null && ok(out.capPerRetailer.quote)) {
+    const why = numberInQuote(out.capPerRetailer.value, out.capPerRetailer.quote) ? elsewhere(out.capPerRetailer.quote) : NUMBERS_MISSING;
+    if (why) {
+      reject("capPerRetailer", "Cap per retailer", String(out.capPerRetailer.value), out.capPerRetailer.quote, why);
+      out.capPerRetailer = { value: null, quote: "" };
+    }
   }
 
   const p = out.products;

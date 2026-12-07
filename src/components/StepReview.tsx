@@ -426,7 +426,9 @@ function SourcePanel({ analysis, active, pdfUrl }: { analysis: CircularAnalysis;
           <div className="truncate text-base font-semibold">{analysis.source.name}</div>
           <div className="text-sm text-ink-2">
             {analysis.scheme
-              ? `${analysis.scheme.firstPage === analysis.scheme.lastPage ? `Page ${analysis.scheme.firstPage}` : `Pages ${analysis.scheme.firstPage} to ${analysis.scheme.lastPage}`} only, read from the page images`
+              ? kind === "pdf"
+                ? `${analysis.scheme.firstPage === analysis.scheme.lastPage ? `Page ${analysis.scheme.firstPage}` : `Pages ${analysis.scheme.firstPage} to ${analysis.scheme.lastPage}`} only, ${analysis.source.transcribed ? "read from the page images" : "text taken from the PDF"}`
+                : `Read for "${analysis.scheme.title}" only${analysis.source.transcribed ? ". Image, transcribed by AI. Check it against the original." : ""}`
               : analysis.source.transcribed
                 ? "Image, transcribed by AI. Check it against the original."
                 : kind === "pdf"

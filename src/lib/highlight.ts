@@ -10,10 +10,12 @@ function compact(s: string): { text: string; at: number[] } {
   let text = "";
   const at: number[] = [];
   for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (isWordChar(ch)) {
-      text += ch.toLowerCase();
-      at.push(i);
+    // NFKC, like the quote check: a ligature such as "ﬁ" in a PDF's text matches "fi" in a quote.
+    for (const ch of s[i].normalize("NFKC").toLowerCase()) {
+      if (isWordChar(ch)) {
+        text += ch;
+        at.push(i);
+      }
     }
   }
   return { text, at };
@@ -21,23 +23,38 @@ function compact(s: string): { text: string; at: number[] } {
 
 /** Start and end (exclusive) of the quote in the source, or null when it is not there. */
 export function quoteRange(quote: string, source: string): [number, number] | null {
+  const r = quoteRanges(quote, source, 1)[0];
+  return r ? [r[0], r[1]] : null;
+}
+
+/** Every place the quote appears in the source, as start and end (exclusive), in order. last is where its last part starts. */
+export function quoteRanges(quote: string, source: string, limit = Infinity): [number, number, number][] {
   const parts = quote
-    .split(/\.\.\.|…/)
+    .split(/\.\.\.|…|\n/)
     .map((p) => compact(p).text)
     .filter(Boolean);
-  if (parts.length === 0) return null;
+  if (parts.length === 0) return [];
   const src = compact(source);
-  let from = 0;
-  let start = -1;
-  let end = -1;
-  for (const p of parts) {
-    const i = src.text.indexOf(p, from);
-    if (i < 0) return null;
-    if (start < 0) start = src.at[i];
-    end = src.at[i + p.length - 1] + 1;
-    from = i + p.length;
+  const out: [number, number, number][] = [];
+  for (let first = src.text.indexOf(parts[0]); first >= 0 && out.length < limit; first = src.text.indexOf(parts[0], first + 1)) {
+    let from = first + parts[0].length;
+    let end = src.at[from - 1] + 1;
+    let last = src.at[first];
+    let ok = true;
+    for (const p of parts.slice(1)) {
+      const i = src.text.indexOf(p, from);
+      if (i < 0) {
+        ok = false;
+        break;
+      }
+      end = src.at[i + p.length - 1] + 1;
+      last = src.at[i];
+      from = i + p.length;
+    }
+    if (!ok) break; // later starts cannot complete the quote either
+    out.push([src.at[first], end, last]);
   }
-  return [start, end];
+  return out;
 }
 
 export interface Mark {

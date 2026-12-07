@@ -1,6 +1,7 @@
 import type { CircularAnalysis } from "./server/circular";
 import type { ProductDecision, SchemeReading, Slab } from "./types";
 import { decideProducts, type RegisterProduct } from "./rule";
+import { numberInQuote, numbersIn } from "./cite";
 
 /*
  * Turns a circular analysis into the list of things a person must look at before the rule is used.
@@ -31,7 +32,7 @@ export function issuesFor(a: CircularAnalysis): Issue[] {
       kind: "rejected",
       field: r.field,
       title: `Rejected: ${r.label.toLowerCase()} "${r.value}", because ${r.reason}`,
-      detail: `${r.quote.trim() ? `The reading quoted "${r.quote}", but those words are not in the circular. ` : ""}It is not used. If the circular does state it, enter it yourself in the rule.`,
+      detail: `${r.quote.trim() ? `The reading quoted "${r.quote}". ` : ""}It is not used. If the circular does state it for this scheme, enter it yourself in the rule.`,
     }),
   );
   for (const q of a.quoteChecks) {
@@ -83,6 +84,52 @@ export function issuesFor(a: CircularAnalysis): Issue[] {
         title: `Two slabs cover the same range but pay ${list.map(pays).join(" and ")}`,
         detail: "The scheme most likely pays different products different amounts in this range. One rule card cannot do that; split it into one rule per product group, or keep only the slab that applies.",
       });
+  // A row that names one amount usually means the slab starts there ("Rs.2,00,000 | 2.50%"). Using that amount as
+  // where the slab ends shifts every slab by one row, unless the row itself says "up to" or "below".
+  a.primary.slabs.forEach((s, i) => {
+    if (s.max === null || !numberInQuote(s.max, s.quote, true)) return;
+    if (s.min > 0 && numberInQuote(s.min, s.quote, true)) return;
+    if (/\b(up\s*to|upto|below|less than|under|till|until|max(imum)?)\b|<|≤|~|-\s*\d|\bto\b/i.test(s.quote)) return;
+    out.push({
+      id: `slabend:${i}`,
+      kind: "quote",
+      field: `slab:${i}`,
+      title: `Slab ${i + 1}: its row gives one amount, which the rule uses as where the slab ends`,
+      detail: `The row is "${s.quote}". A row with a single amount usually means the slab starts at that amount. Check the circular and correct the slab below if so.`,
+    });
+  });
+  // Two separate passes should agree. When a slab pays an amount the scheme list gives to a scheme sharing these
+  // pages, and not to this one (neither the amount nor a range around it), the slab was most likely taken from there.
+  const summary = a.scheme?.summary?.trim() ?? "";
+  const own = numbersIn(summary);
+  a.primary.slabs.forEach((s, i) => {
+    if (!summary || numberInQuote(s.benefitValue, summary)) return;
+    if (own.length >= 2 && s.benefitValue >= Math.min(...own) && s.benefitValue <= Math.max(...own)) return;
+    const other = a.scheme?.neighbours?.find((n) => numberInQuote(s.benefitValue, n.summary));
+    if (!other) return;
+    out.push({
+      id: `slablist:${i}`,
+      kind: "quote",
+      field: `slab:${i}`,
+      title: `Slab ${i + 1} pays ${pays(s)}, which the scheme list gives to "${other.title}", not to this scheme`,
+      detail: `The scheme list read this scheme as "${summary}" and "${other.title}" as "${other.summary}". The slab may have been taken from that scheme. Check it against the circular.`,
+    });
+  });
+  // Slabs that leave a stretch paying nothing, such as "up to 4.99 lakh" followed by "5 lakh".
+  const step = 1; // one rupee, or one unit or case
+  const chain = [...a.primary.slabs].sort((x, y) => x.min - y.min);
+  chain.forEach((s, i) => {
+    const next = chain[i + 1];
+    if (!next || s.max === null || next.min === s.min || next.min <= s.max + step) return;
+    const unit = a.primary.measure.value === "value" ? (n: number) => `Rs ${n.toLocaleString("en-IN")}` : (n: number) => `${n} ${a.primary.measure.value}`;
+    out.push({
+      id: `slabgap:${i}`,
+      kind: "quote",
+      field: `slab:${a.primary.slabs.indexOf(next)}`,
+      title: `Nothing is paid between ${unit(s.max)} and ${unit(next.min)}`,
+      detail: `One slab ends at ${unit(s.max)} and the next starts at ${unit(next.min)}. Check whether the circular means the first slab to run up to the next one, and correct the slab below if so.`,
+    });
+  });
   for (const d of a.disagreements)
     out.push({
       id: `diff:${d.field}`,

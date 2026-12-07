@@ -1,4 +1,5 @@
-import { analyzeCircular, MAX_UPLOAD_BYTES } from "@/lib/server/circular";
+import { analyzeShort } from "@/lib/server/circular";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@/lib/limits";
 import { analyzeDocument, needsPageReading, pdfLayers } from "@/lib/server/document";
 import { LlmError } from "@/lib/server/llm";
 import { checkPasscode, errorResponse, fileFrom } from "@/lib/server/http";
@@ -7,7 +8,7 @@ import { checkPasscode, errorResponse, fileFrom } from "@/lib/server/http";
 export const maxDuration = 300;
 
 /**
- * POST a PDF. Short PDFs with real text are read as one circular, exactly as before.
+ * POST a PDF. Short PDFs with real text are read as one circular, or listed as schemes when they hold several.
  * Long or image-heavy PDFs are read page by page, split into schemes, and returned as a scheme list.
  * The answer is a stream of JSON lines: {"type":"progress",...} while working, then {"type":"done","data":...}
  * or {"type":"error","error":...}.
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   try {
     file = await fileFrom(await req.formData(), "file");
     if (!file) return Response.json({ error: "Upload a PDF." }, { status: 400 });
-    if (file.bytes.byteLength > MAX_UPLOAD_BYTES) throw new LlmError("That file is larger than 4 MB. Upload a smaller copy.", 413);
+    if (file.bytes.byteLength > MAX_UPLOAD_BYTES) throw new LlmError(`That file is larger than ${MAX_UPLOAD_MB} MB. Upload a smaller copy.`, 413);
   } catch (e) {
     return errorResponse(e);
   }
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
       try {
         const layers = await pdfLayers(pdf.bytes);
         if (!needsPageReading(layers)) {
-          send({ type: "done", data: await analyzeCircular(pdf) });
+          send({ type: "done", data: await analyzeShort(pdf, layers) });
         } else {
           send({ type: "progress", stage: "pages", done: 0, total: layers.length });
           const doc = await analyzeDocument(pdf.name, pdf.bytes, (p) => send({ type: "progress", ...p }));

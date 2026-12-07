@@ -10,7 +10,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeCircular, type CircularAnalysis } from "../src/lib/server/circular";
+import { analyzeShort, type CircularAnalysis } from "../src/lib/server/circular";
+import { analyzeDocument, needsPageReading, pdfLayers } from "../src/lib/server/document";
 import { readClaimsSheet, readSalesSheet } from "../src/lib/server/sheet";
 import type { Usage } from "../src/lib/server/llm";
 import { approveRule, decideProducts, draftFromReading, listProducts } from "../src/lib/rule";
@@ -129,6 +130,15 @@ async function main() {
   const started = Date.now();
   console.log(`ClaimBack eval: ${RUNS} run(s) per circular\n`);
 
+  // The same path the upload takes in the app. Every sample holds one scheme, so a scheme list counts as an error.
+  async function readLikeTheApp(file: { name: string; type: string; bytes: Uint8Array }): Promise<CircularAnalysis> {
+    const isPdf = file.name.toLowerCase().endsWith(".pdf");
+    const layers = isPdf ? await pdfLayers(file.bytes) : undefined;
+    const r = layers && needsPageReading(layers) ? await analyzeDocument(file.name, file.bytes) : await analyzeShort(file, layers);
+    if (r.mode === "document") throw new Error(`listed ${r.schemes.length} schemes for a one-scheme circular: ${r.schemes.map((s) => s.title).join("; ")}`);
+    return r;
+  }
+
   // 1. The register and the filed claim sheet, read by the app's own code path.
   const sales = await readSalesSheet(load(answers.register.file).bytes, answers.register.file);
   const totalValue = Math.round(sales.lines.reduce((a, l) => a + l.taxableValue, 0) * 100);
@@ -142,7 +152,7 @@ async function main() {
   const analyses = new Map<string, CircularAnalysis>();
   const scores = await pool(jobs, 4, async ({ c, run }: { c: { id: string; kind: string; file: string; expectedTotalPaise?: number }; run: number }) => {
     try {
-      const a = await analyzeCircular(load(c.file));
+      const a = await readLikeTheApp(load(c.file));
       if (run === 0) analyses.set(c.id, a);
       const s = score(c, a, sales.lines, run);
       console.log(`${c.id.padEnd(6)} run ${run + 1}: ${s.outcome.padEnd(16)} ${s.totalPaise === null ? "" : `total Rs ${(s.totalPaise / 100).toFixed(2)} (key Rs ${((s.expectedTotalPaise ?? 0) / 100).toFixed(2)}) `}$${s.usd.toFixed(4)} ${s.seconds.toFixed(1)}s${s.flags.length ? `  [${s.flags.length} flag(s)]` : ""}`);

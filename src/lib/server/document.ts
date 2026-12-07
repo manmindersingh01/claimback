@@ -4,6 +4,7 @@ import { LlmError, MODELS, plainText, structured, type Usage } from "./llm";
 import { pool } from "./pool";
 import { citePage, joinPages, type SourcePage } from "../cite";
 import { compactKey } from "../normalize";
+import { quoteRange } from "../highlight";
 
 /*
  * Long circulars, page by page.
@@ -36,6 +37,7 @@ export interface SchemeEntry {
   lastPage: number;
   headingPage: number; // page where code found the heading quote
   headingQuote: string;
+  ownBlock: boolean; // the heading starts the scheme's own block of the page, not a part split out of a shared block
   category: string;
   kind: (typeof SCHEME_KINDS)[number];
   summary: string;
@@ -50,6 +52,7 @@ export interface RejectedScheme {
 
 export interface DocumentAnalysis {
   mode: "document";
+  kind: "pdf" | "image" | "text";
   name: string;
   pageCount: number;
   pages: DocPage[];
@@ -67,21 +70,22 @@ Copy every number, percentage, unit, date, product name and symbol exactly as pr
 Do not add, explain, translate, summarise or correct anything. Write [unreadable] for anything you cannot read.
 Output only the transcription.`;
 
-const INDEX_SYSTEM = `You list the schemes in part of a trade-scheme circular. The text is split into pages, each starting with a line like "=== Page 7 ===".
-A scheme is any benefit a distributor, retailer or channel partner can earn: a credit note or discount percentage, rupees per piece or unit, a quantity or value slab, a growth incentive, free goods (such as "27 + 3 pcs"), gifts or trips, state-specific rates, a price drop. List price or landing-price tables too, as kind "price_list", so nothing is hidden.
+const INDEX_SYSTEM = `You list the schemes in a trade-scheme circular, or in part of one. The text is split into pages, each starting with a line like "=== Page 7 ===".
+A scheme is one benefit rule that a distributor, dealer, retailer or channel partner can earn: a discount or credit-note percentage, an amount per piece, unit or case, quantity or value slabs, a growth incentive, free goods, gifts or trips, a price drop. Also list each price or landing-price table, as kind "price_list", so nothing is hidden.
 Rules:
-- List each scheme that STARTS on the pages you are given, once. One slide often holds several schemes; list each separately.
-- Slab rows (different quantity or value tiers of the same benefit, such as "20-49 pcs Rs 50, 50+ pcs Rs 100") are ONE scheme with slabs. Never list a slab row as its own scheme.
-- A price or landing-price table is ONE entry of kind price_list for the whole table. Never list its products or models one by one.
-- Split rows into separate schemes only when a table or list gives different products or product groups their own separate rate (for example "EWA 4.5% / Wires 1.5% / BCP 2%"). Title each one with the slide title and that row's product, for example "Reo Range - Flat REO BCP All Ranges".
-- When one table pays both money (a credit note or percentage) and gifts or trips, list the money part and the gift part as two schemes.
+- List each scheme that STARTS on the pages you are asked about, once. One page or slide often holds several schemes; list each separately.
+- The tiers of one benefit (for example "10-49 units: 2%, 50 units and above: 3%") are ONE scheme with slabs. Never list a tier as its own scheme.
+- A price or landing-price table is ONE entry of kind price_list. Never list its products one by one.
+- When a table or list gives different products or product groups their own separate rate (for example "Product A: 4%, Product B: 2%"), list one scheme per product or group, titled with the heading above the table and that row's product.
+- When one table pays both money (a percentage, an amount or a credit note) and gifts or trips, list the money part and the gift part as two schemes.
 - When the same scheme is printed separately for different states or regions, list each state or region once.
-- A typical slide holds one to six schemes. If you are about to list more than eight for one page, you are splitting too finely.
-- firstPage and lastPage come from the page markers. A scheme continues onto the next page only when that page carries on the same scheme (for example its terms and conditions).
-- headingQuote: copy the exact words, character for character, from the scheme's first page that name or state it (a heading or the first line of the benefit). Never paraphrase.
+- If you list more than eight schemes for one page, check that you have not split the tiers of one benefit or a list of products.
+- firstPage and lastPage come from the page markers. A scheme runs onto the next page only when that page carries on the same scheme (for example its tiers or its terms and conditions).
+- headingQuote: the first line, in reading order, that belongs to this scheme alone: its own title, or for a scheme that is one row of a table, the start of that row. ClaimBack uses it to tell where this scheme's part of the page begins, so never pick a page title shared with other schemes when the scheme has a line of its own. Copy it character for character; never paraphrase.
+- ownBlock: true when headingQuote starts this scheme's own block of the page: its own title with its own table, list or paragraph under it. false when the scheme was split out of a block it shares with other schemes: one row or one column of a shared table, the gift part of a table that also pays money, or a note under a shared table.
 - summary: one line with the benefit and its numbers exactly as printed.
-- calculable: true only if the benefit can be worked out from an item-wise sales register (a percentage, rupees per unit, or slabs on quantity or value). false for gifts, trips, price lists, price drops and display payments.
-- Do not invent schemes. If the pages hold no scheme (a title slide, a divider), return an empty list.`;
+- calculable: true if the benefit can be worked out from an item-wise sales register: a percentage, an amount per unit or case, slabs on quantity or value, or free goods earned per quantity bought (such as "buy 12, get 1 free"). false for gifts, trips, price lists, price drops and display payments.
+- Do not invent schemes. If the pages hold no scheme (a title page, a divider, a letter with no benefit), return an empty list.`;
 
 const IndexSchema = z.object({
   schemes: z.array(
@@ -89,8 +93,9 @@ const IndexSchema = z.object({
       title: z.string().describe("The scheme's name as printed, or a short name made only of printed words."),
       firstPage: z.number(),
       lastPage: z.number(),
-      headingQuote: z.string().describe("Exact words from the scheme's first page that name or state it."),
-      category: z.string().describe("Product group, such as Consumer Lighting, Wires or Fans."),
+      headingQuote: z.string().describe("The first line that belongs to this scheme alone, copied word for word."),
+      ownBlock: z.boolean().describe("true if headingQuote starts this scheme's own block; false if the scheme is a row, column or part of a block shared with other schemes."),
+      category: z.string().describe("The product group the scheme covers, in the circular's own words."),
       kind: z.enum(SCHEME_KINDS),
       summary: z.string(),
       calculable: z.boolean(),
@@ -195,7 +200,7 @@ export async function findSchemes(pages: DocPage[], onProgress?: (p: Progress) =
     const headingPage = citePage(s.headingQuote, span);
     if (first < s.lo || first > s.startsUpTo) continue; // outside the pages this window was asked about
     if (headingPage === null) {
-      rejected.push({ title: s.title, pages: first === last ? `p. ${first}` : `pp. ${first}-${last}`, reason: "Its heading is not on the pages it was said to be on." });
+      rejected.push({ title: s.title, pages: pages.length === 1 ? "this circular" : first === last ? `p. ${first}` : `pp. ${first}-${last}`, reason: pages.length === 1 ? "Its heading is not in the circular." : "Its heading is not on the pages it was said to be on." });
       continue;
     }
     const key = compactKey(s.title);
@@ -212,13 +217,16 @@ export async function findSchemes(pages: DocPage[], onProgress?: (p: Progress) =
       lastPage: last,
       headingPage,
       headingQuote: s.headingQuote,
+      ownBlock: s.ownBlock,
       category: s.category,
       kind: s.kind,
       summary: s.summary,
       calculable: s.calculable && s.kind !== "price_list" && s.kind !== "gift_or_trip",
     });
   }
-  schemes.sort((a, b) => a.firstPage - b.firstPage || a.title.localeCompare(b.title));
+  // In the circular's own order: by page, then by where each heading sits on its page.
+  const at = (s: SchemeEntry) => quoteRange(s.headingQuote, pages.find((p) => p.n === s.headingPage)?.text ?? "")?.[0] ?? Infinity;
+  schemes.sort((a, b) => a.firstPage - b.firstPage || a.headingPage - b.headingPage || at(a) - at(b) || a.title.localeCompare(b.title));
   schemes.forEach((s, i) => (s.id = `S${String(i + 1).padStart(2, "0")}`));
   return { schemes, rejected, usage };
 }
@@ -228,5 +236,5 @@ export async function analyzeDocument(name: string, bytes: Uint8Array, onProgres
   if (pages.every((p) => p.text.replace(/\s+/g, "").length < 20))
     throw new LlmError("No readable text was found on any page of this PDF.", 422);
   const { schemes, rejected, usage } = await findSchemes(pages, onProgress);
-  return { mode: "document", name, pageCount: pages.length, pages, schemes, rejected, usage: [...pageUsage, ...usage] };
+  return { mode: "document", kind: "pdf", name, pageCount: pages.length, pages, schemes, rejected, usage: [...pageUsage, ...usage] };
 }

@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx";
 import { z } from "zod";
 import { LlmError, MODELS, structured, type Usage } from "./llm";
-import { MAX_UPLOAD_BYTES } from "./circular";
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "../limits";
 import { parseDate, parseNumber } from "../normalize";
 import type { ClaimRow, SalesLine } from "../types";
 
@@ -72,7 +72,7 @@ export function readWorkbook(
   name: string,
   what: "register" | "claim sheet" = "register",
 ): { sheetName: string; raw: unknown[][]; shown: string[][] } {
-  if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new LlmError("That file is larger than 4 MB. Upload a smaller export.", 413);
+  if (bytes.byteLength > MAX_UPLOAD_BYTES) throw new LlmError(`That file is larger than ${MAX_UPLOAD_MB} MB. Upload a smaller export.`, 413);
   if (!/\.(xlsx|xls|xlsm|csv|ods)$/i.test(name)) throw new LlmError(`Upload the ${what} as Excel (.xlsx or .xls) or CSV.`, 415);
   let wb: XLSX.WorkBook;
   try {

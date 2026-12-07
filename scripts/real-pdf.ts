@@ -34,7 +34,18 @@ void (async () => {
   const calculable = doc.schemes.filter((s) => s.calculable);
   const reads = await pool(calculable, 6, async (s) => {
     try {
-      const a = await analyzeScheme({ name: doc.name, pages: doc.pages, scheme: { id: s.id, title: s.title, firstPage: s.firstPage, lastPage: s.lastPage }, transcribed: true });
+      // The same request the app sends: every listed scheme whose pages overlap this one, so shared pages divide by scheme.
+      const starts = doc.schemes
+        .filter((x) => x.firstPage <= s.lastPage && x.lastPage >= s.firstPage)
+        .map((x) => ({ key: x.id, title: x.title, page: x.headingPage, lastPage: x.lastPage, quote: x.headingQuote, ownBlock: x.ownBlock, summary: x.summary }));
+      const a = await analyzeScheme({
+        name: doc.name,
+        kind: doc.kind,
+        pages: doc.pages,
+        scheme: { id: s.id, title: s.title, firstPage: s.firstPage, lastPage: s.lastPage, summary: s.summary },
+        starts,
+        transcribed: doc.pages.some((p) => p.transcribed),
+      });
       return { id: s.id, ok: true as const, a };
     } catch (e) {
       return { id: s.id, ok: false as const, error: e instanceof Error ? e.message : String(e) };

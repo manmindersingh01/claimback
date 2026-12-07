@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { CircularAnalysis } from "@/lib/server/circular";
 import type { DocumentAnalysis, Progress, SchemeEntry } from "@/lib/server/document";
 import { pageRange } from "@/lib/cite";
+import { MAX_UPLOAD_MB } from "@/lib/limits";
 import type { ClaimsSheet, SalesSheet } from "@/lib/server/sheet";
 import { Alert, Badge, Button, Card, Chevron, Divider, ListRow, Spinner, ToneIcon, Upload, cx } from "./kit";
 import { Cost } from "./Cost";
@@ -80,7 +81,7 @@ export function StepCircular({
             <>
               {progress.stage === "pages" ? `Reading page ${progress.done} of ${progress.total}. Every page is read as an image, so tables inside pictures are read too.` : `Finding the schemes: part ${progress.done} of ${progress.total}. Each scheme's heading must be found on the page it names.`}
               <span className="mx-auto mt-4 block h-1.5 w-64 overflow-hidden rounded-full bg-canvas">
-                <span className="block h-full rounded-full bg-forest transition-all" style={{ width: `${Math.round((100 * progress.done) / Math.max(1, progress.total)) * (progress.stage === "pages" ? 0.8 : 1)}%` }} />
+                <span className="block h-full rounded-full bg-forest transition-all" style={{ width: `${Math.round((progress.stage === "pages" ? 0 : 80) + ((progress.stage === "pages" ? 80 : 20) * progress.done) / Math.max(1, progress.total))}%` }} />
               </span>
             </>
           ) : (
@@ -138,7 +139,7 @@ export function StepCircular({
           )}
           <div className="min-w-0">
             <div className="text-xl font-semibold tracking-[-0.02em]">{r.title || "Scheme read"}</div>
-            <div className="mt-1 text-[15px] text-ink-2">{[r.schemeCode.value, r.brand.value, a.source.name, a.scheme ? pageRange(a.scheme.firstPage, a.scheme.lastPage) : null].filter(Boolean).join(" · ")}</div>
+            <div className="mt-1 text-[15px] text-ink-2">{[r.schemeCode.value, r.brand.value, a.source.name, a.scheme && a.source.kind === "pdf" ? pageRange(a.scheme.firstPage, a.scheme.lastPage) : null].filter(Boolean).join(" · ")}</div>
           </div>
         </div>
         <div className="mt-6 rounded-3xl bg-canvas px-5 py-1">
@@ -198,7 +199,7 @@ export function StepCircular({
         </div>
       ) : (
         <>
-          <Upload accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" title="Upload the scheme circular" hint="PDF, a photo or screenshot, or a text file. Up to 4 MB." onFile={onFile} />
+          <Upload accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" title="Upload the scheme circular" hint={`PDF, a photo or screenshot, or a text file. Up to ${MAX_UPLOAD_MB} MB.`} onFile={onFile} />
           <div className="mt-4 text-center">
             <Button kind="tertiary" size="sm" onClick={() => setPaste(true)}>
               Or paste the text from WhatsApp or email
@@ -327,7 +328,7 @@ export function StepSheet({
           </Alert>
         </div>
       )}
-      <Upload accept=".xlsx,.xls,.csv,.ods" title={`Upload the ${noun}`} hint={kind === "sales" ? "Item-wise export from Tally or your billing software. Excel or CSV, up to 4 MB." : "Excel or CSV with the amount claimed per invoice or per retailer."} onFile={onFile} />
+      <Upload accept=".xlsx,.xls,.csv,.ods" title={`Upload the ${noun}`} hint={kind === "sales" ? `Item-wise export from Tally or your billing software. Excel or CSV, up to ${MAX_UPLOAD_MB} MB.` : "Excel or CSV with the amount claimed per invoice or per retailer."} onFile={onFile} />
       <Divider label="or" />
       <ListRow onClick={onSample} icon={<Badge>XLS</Badge>} title={kind === "sales" ? "Use the sample sales register" : "Use the sample claim sheet"} subtitle={sampleFile} right={<Chevron />} />
       {onSkip && (
@@ -341,7 +342,7 @@ export function StepSheet({
   );
 }
 
-/* ---------------- A long circular: the schemes found in it ---------------- */
+/* ---------------- A circular with several schemes: the list to pick from ---------------- */
 
 const KIND_LABEL: Record<SchemeEntry["kind"], string> = {
   percent: "Percentage",
@@ -360,6 +361,13 @@ function SchemeList({ doc, onPick, onReset, error }: { doc: DocumentAnalysis; on
   const calculable = doc.schemes.filter((s) => s.calculable);
   const shown = all ? doc.schemes : calculable;
   const images = doc.pages.filter((p) => p.transcribed && p.layerText.replace(/\s+/g, "").length < 200).length;
+  const paged = doc.kind === "pdf" && doc.pageCount > 1;
+  const source =
+    doc.kind === "pdf"
+      ? `${doc.pageCount} page${doc.pageCount === 1 ? "" : "s"}${images ? `, ${images} of them mostly images, read by AI` : ""}`
+      : doc.kind === "image"
+        ? "Image, transcribed by AI"
+        : "Pasted or text file";
   return (
     <Card>
       {error && (
@@ -371,19 +379,19 @@ function SchemeList({ doc, onPick, onReset, error }: { doc: DocumentAnalysis; on
       )}
       <div className="flex items-start gap-4">
         <Badge tone="lime" size={56}>
-          PDF
+          {doc.kind === "pdf" ? "PDF" : doc.kind === "image" ? "IMG" : "TXT"}
         </Badge>
         <div className="min-w-0">
           <div className="text-xl font-semibold tracking-[-0.02em]">
-            {doc.schemes.length} schemes found in {doc.pageCount} pages
+            {doc.schemes.length} schemes found{paged ? ` in ${doc.pageCount} pages` : " in this circular"}
           </div>
           <div className="mt-1 text-[15px] text-ink-2">{doc.name}</div>
         </div>
       </div>
       <div className="mt-6 rounded-3xl bg-canvas px-5 py-1">
-        <Fact label="Pages read" value={`${doc.pageCount}, ${images} of them mostly images`} />
-        <Fact label="Schemes whose heading was found on its page" value={doc.schemes.length} tone="good" />
-        <Fact label="Rejected: heading not on the page it named" value={doc.rejected.length} tone={doc.rejected.length ? "warn" : "good"} />
+        <Fact label={doc.kind === "pdf" ? "Pages read" : "Source"} value={source} />
+        <Fact label={paged ? "Schemes whose heading was found on its page" : "Schemes whose heading was found in the circular"} value={doc.schemes.length} tone="good" />
+        <Fact label={paged ? "Rejected: heading not on the page it named" : "Rejected: heading not in the circular"} value={doc.rejected.length} tone={doc.rejected.length ? "warn" : "good"} />
         <Fact label="Can be worked out from a sales register" value={calculable.length} />
       </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -393,11 +401,14 @@ function SchemeList({ doc, onPick, onReset, error }: { doc: DocumentAnalysis; on
         </Button>
       </div>
       <div className="mt-2">
-        {shown.map((s) => (
+        {shown.length === 0 && (
+          <p className="py-4 text-[15px] text-ink-2">None of these schemes can be worked out from a sales register. Show all to see what they are.</p>
+        )}
+        {shown.map((s, i) => (
           <ListRow
             key={s.id}
             onClick={s.calculable ? () => onPick(s) : undefined}
-            icon={<Badge size={52}>{s.firstPage === s.lastPage ? `p.${s.firstPage}` : `p.${s.firstPage}+`}</Badge>}
+            icon={<Badge size={52}>{paged ? (s.firstPage === s.lastPage ? `p.${s.firstPage}` : `p.${s.firstPage}+`) : String(i + 1)}</Badge>}
             title={s.title}
             subtitle={
               <>

@@ -169,11 +169,12 @@ function compactText(s: string): string {
 /**
  * Checks that a quote the model gave really appears in the source document.
  * Spacing and punctuation are ignored; every letter and digit must match, in order.
- * A quote shortened with "..." is checked part by part, in order.
+ * A quote shortened with "...", or copied as several lines, is checked part by part, in order (for example a
+ * table's column heading on one line and the row on another).
  */
 export function quoteFound(quoteText: string, source: string): boolean {
   const parts = quoteText
-    .split(/\.\.\.|…/)
+    .split(/\.\.\.|…|\n/)
     .map((p) => compactText(p))
     .filter(Boolean);
   if (parts.length === 0) return false;

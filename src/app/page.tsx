@@ -98,14 +98,24 @@ export default function Home() {
     if (typeof input === "string") form.append("text", input);
     else form.append("file", input);
     try {
-      const a = await postForm<CircularAnalysis>("/api/circular", form);
-      setDraft(draftFromReading(a.primary));
-      setCircular({ state: "done", data: a });
-      return a;
+      return await takeResult(await postForm<CircularAnalysis | DocumentAnalysis>("/api/circular", form));
     } catch (e) {
       fail(setCircular, () => readCircular(input))(e);
       return null;
     }
+  }
+
+  /** One circular goes straight to the rule; a circular with several schemes shows the list to pick from. */
+  async function takeResult(result: CircularAnalysis | DocumentAnalysis): Promise<CircularAnalysis | null> {
+    if (result.mode === "single") {
+      startRule(result);
+      return result;
+    }
+    setDoc(result);
+    setCircular({ state: "idle" });
+    const calculable = result.schemes.filter((s) => s.calculable);
+    if (result.schemes.length === 1 && calculable.length === 1) return readScheme(calculable[0], result);
+    return null;
   }
 
   /** PDFs go through the page-by-page reader: short text PDFs come back as one circular, long ones as a scheme list. */
@@ -117,15 +127,7 @@ export default function Home() {
     try {
       const result = await postStream<CircularAnalysis | DocumentAnalysis, Progress>("/api/document", form, setProgress);
       setProgress(null);
-      if (result.mode === "single") {
-        startRule(result);
-        return result;
-      }
-      setDoc(result);
-      setCircular({ state: "idle" });
-      const calculable = result.schemes.filter((s) => s.calculable);
-      if (result.schemes.length === 1 && calculable.length === 1) return readScheme(calculable[0], result);
-      return null;
+      return await takeResult(result);
     } catch (e) {
       setProgress(null);
       fail(setCircular, () => readPdf(file))(e);
@@ -133,16 +135,21 @@ export default function Home() {
     }
   }
 
-  /** Reads one scheme of a long circular from its own pages. */
+  /** Reads one scheme of a circular from its own pages, telling the server where every other scheme on them starts. */
   async function readScheme(s: SchemeEntry, d: DocumentAnalysis | null = doc): Promise<CircularAnalysis | null> {
     if (!d) return null;
     setCircular({ state: "busy", name: s.title });
     try {
       const pages = d.pages.filter((p) => p.n >= s.firstPage && p.n <= s.lastPage).map((p) => ({ n: p.n, text: p.text, layerText: p.layerText }));
+      const starts = d.schemes
+        .filter((x) => x.firstPage <= s.lastPage && x.lastPage >= s.firstPage)
+        .map((x) => ({ key: x.id, title: x.title.slice(0, 400), page: x.headingPage, lastPage: x.lastPage, quote: x.headingQuote.slice(0, 2000), ownBlock: x.ownBlock, summary: x.summary.slice(0, 1000) }));
       const a = await postJson<CircularAnalysis>("/api/scheme", {
         name: d.name,
+        kind: d.kind,
         transcribed: d.pages.some((p) => p.transcribed),
-        scheme: { id: s.id, title: s.title, firstPage: s.firstPage, lastPage: s.lastPage },
+        scheme: { id: s.id, title: s.title.slice(0, 400), firstPage: s.firstPage, lastPage: s.lastPage, summary: s.summary.slice(0, 1000) },
+        starts,
         pages,
       });
       startRule(a);
