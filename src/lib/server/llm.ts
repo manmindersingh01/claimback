@@ -151,6 +151,7 @@ export async function structured<S extends z.ZodType>(opts: {
       : opts.system;
   const messages: unknown[] = toMessages(system, opts.content);
   const totals = { input: 0, output: 0, usd: 0 };
+  let lastProblem = "";
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await call({
@@ -184,18 +185,19 @@ export async function structured<S extends z.ZodType>(opts: {
     } catch {
       problem = "the answer was not valid JSON";
     }
+    lastProblem = problem.slice(0, 200);
     messages.push({ role: "assistant", content: text.slice(0, 4000) }, { role: "user", content: `That answer did not match the required format (${problem}). Answer again with JSON that matches the schema exactly.` });
   }
-  throw new LlmError("The AI's answer did not match the expected format twice. Try again.", 502);
+  throw new LlmError(`The AI's answer did not match the expected format twice (${lastProblem}). Try again.`, 502);
 }
 
-/** One request that returns plain text (used to transcribe photos and screenshots). */
-export async function plainText(opts: { step: string; model: string; system: string; content: Content }): Promise<{ text: string; usage: Usage }> {
+/** One request that returns plain text (used to transcribe photos, screenshots and PDF pages). */
+export async function plainText(opts: { step: string; model: string; system: string; content: Content; effort?: "off" | "low" }): Promise<{ text: string; usage: Usage }> {
   const started = Date.now();
   const r = await call({
     model: opts.model,
     messages: toMessages(opts.system, opts.content),
-    reasoning: { effort: "low", exclude: true },
+    reasoning: opts.effort === "off" ? { enabled: false } : { effort: "low", exclude: true },
     temperature: 0,
     seed: 7,
     max_tokens: 8000,

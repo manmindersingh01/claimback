@@ -48,3 +48,10 @@ next-env.d.ts
 
 # local Claude Code preview config
 /.claude/
+
+# Real third-party circulars used for local testing only; not ours to publish
+/public/samples/real/
+/public/samples/local.json
+
+# Private notes for the interview call
+/CALL-PREP.md

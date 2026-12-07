@@ -1,6 +1,7 @@
 import type { ApprovedRule, Basis, Measure, ProductDecision, SalesLine, SchemeReading, Slab } from "./types";
 import { canonicalChannel, nameMatches, nameTokens, productKey, quoteFound } from "./normalize";
 import { pickSlab } from "./engine";
+import { citePage, numberInQuote, quoteInSource, type SourcePage } from "./cite";
 
 /*
  * Everything between "the model read the circular" and "a person approved the rule":
@@ -18,24 +19,29 @@ export interface FieldCheck {
   value: string;
   quote: string;
   status: QuoteStatus;
+  page: number | null; // page of the PDF the quote is on, when the source has pages
 }
 
-function status(q: string, source: string): QuoteStatus {
+function status(q: string, source: string, pages?: SourcePage[]): QuoteStatus {
   if (!q.trim()) return "no_quote";
-  return quoteFound(q, source) ? "ok" : "quote_not_found";
+  return quoteInSource(q, source, pages) ? "ok" : "quote_not_found";
 }
 
-export function checkQuotes(r: SchemeReading, source: string): FieldCheck[] {
+export function checkQuotes(r: SchemeReading, source: string, pages?: SourcePage[]): FieldCheck[] {
   if (!r.isScheme) return [];
   const out: FieldCheck[] = [];
   const add = (field: string, label: string, value: string, q: string) =>
-    out.push({ field, label, value, quote: q, status: status(q, source) });
+    out.push({ field, label, value, quote: q, status: status(q, source, pages), page: pages ? citePage(q, pages) : null });
 
   if (r.schemeCode.value) add("schemeCode", "Scheme code", r.schemeCode.value, r.schemeCode.quote);
   add("validFrom", "Starts", r.validFrom.value ?? "not stated", r.validFrom.quote);
   add("validTo", "Ends", r.validTo.value ?? "not stated", r.validTo.quote);
   if (r.channels.value.length > 0) add("channels", "Outlets", r.channels.value.join(", "), r.channels.quote);
-  add("products", "Products", describeScope(r.products), r.products.quote);
+  const named = productNamesCited(r.products, source, pages);
+  if (status(r.products.quote, source, pages) !== "ok" && named)
+    // No single sentence lists the products, but every product named is written in the circular: cite the first.
+    out.push({ field: "products", label: "Products", value: describeScope(r.products), quote: named.quote, status: "ok", page: named.page });
+  else add("products", "Products", describeScope(r.products), r.products.quote);
   add("basis", "Counted per", BASIS_LABEL[r.basis.value], r.basis.quote);
   add("measure", "Slabs measured in", r.measure.value, r.measure.quote);
   r.slabs.forEach((s, i) => add(`slab:${i}`, `Slab ${i + 1}`, slabText(s), s.quote));
@@ -44,6 +50,18 @@ export function checkQuotes(r: SchemeReading, source: string): FieldCheck[] {
     add("capPerRetailer", "Cap per retailer", `Rs ${r.capPerRetailer.value}`, r.capPerRetailer.quote);
   if (r.claimDeadline.value) add("claimDeadline", "Claim by", r.claimDeadline.value, r.claimDeadline.quote);
   return out;
+}
+
+/** Every product name and code in the scope is written in the circular (or null if any is not, or none is named). */
+export function productNamesCited(p: SchemeReading["products"], source: string, pages?: SourcePage[]): { quote: string; page: number | null } | null {
+  const names = [...p.includeCodes, ...p.includeNames, ...p.excludeCodes, ...p.excludeNames].filter((n) => n.trim());
+  if (names.length === 0 || p.allProducts) return null;
+  // Word by word: "Shampoo 5ml sachet strips" is cited by "the 5 ml sachet strips" on a Shampoo circular.
+  const words = new Set(nameTokens([source, ...(pages ?? []).flatMap((pg) => [pg.text, pg.layerText ?? ""])].join(" ")));
+  if (!names.every((n) => nameTokens(n).length > 0 && nameTokens(n).every((t) => words.has(t)))) return null;
+  const first = [...p.includeCodes, ...p.includeNames][0] ?? names[0];
+  const page = pages?.find((pg) => nameTokens(first).every((t) => nameTokens(`${pg.text} ${pg.layerText ?? ""}`).includes(t)))?.n ?? null;
+  return { quote: first, page };
 }
 
 export const BASIS_LABEL: Record<Basis, string> = {
@@ -71,6 +89,103 @@ export function slabText(s: Slab): string {
             ? `${s.benefitValue} free per ${s.perEvery ?? "?"}`
             : `flat Rs ${s.benefitValue}`;
   return `${range}: ${benefit}`;
+}
+
+/* ---------- 1b. Reject what cannot be cited ---------- */
+
+export interface RejectedField {
+  field: string;
+  label: string;
+  value: string;
+  quote: string;
+  reason: string;
+}
+
+/**
+ * Removes every value the circular does not back with a quote that code can find.
+ * Removed values are listed so the person sees exactly what was rejected and why; they never drive money.
+ * Outlets, "counted per" and "measured in" cannot simply be emptied (an empty outlet list would mean
+ * "all outlets"), so those stay in place and are raised for the person to confirm instead.
+ */
+export function enforceCitations(r: SchemeReading, source: string, pages?: SourcePage[]): { reading: SchemeReading; rejected: RejectedField[] } {
+  if (!r.isScheme) return { reading: r, rejected: [] };
+  const ok = (q: string) => !!q.trim() && quoteInSource(q, source, pages);
+  const rejected: RejectedField[] = [];
+  const reject = (field: string, label: string, value: string, quote: string, why?: string) =>
+    rejected.push({
+      field,
+      label,
+      value,
+      quote,
+      reason: why ?? (quote.trim() ? "the quoted words are not in the circular" : "no sentence in the circular was given for it"),
+    });
+  // A value is cited only if its quote is in the circular and every number it claims is written in that quote.
+  const NUMBERS_MISSING = "its numbers are not in the words it quotes";
+  const out: SchemeReading = JSON.parse(JSON.stringify(r));
+
+  const scalars = [
+    ["validFrom", "Start date"],
+    ["validTo", "End date"],
+    ["schemeCode", "Scheme code"],
+    ["brand", "Company"],
+    ["capPerRetailer", "Cap per retailer"],
+    ["claimDeadline", "Claim deadline"],
+  ] as const;
+  for (const [field, label] of scalars) {
+    const f = out[field] as { value: string | number | null; quote: string };
+    if (f.value !== null && f.value !== "" && !ok(f.quote)) {
+      reject(field, label, String(f.value), f.quote);
+      (out[field] as { value: string | number | null; quote: string }) = { value: null, quote: "" };
+    }
+  }
+
+  out.slabs = out.slabs.filter((s) => {
+    if (!ok(s.quote)) {
+      reject("slab", "Slab", slabText(s), s.quote);
+      return false;
+    }
+    if (!(s.benefitValue > 0)) {
+      reject("slab", "Slab", slabText(s), s.quote, "it pays nothing");
+      return false;
+    }
+    const numbersOk =
+      numberInQuote(s.benefitValue, s.quote) &&
+      (s.min <= 0 || numberInQuote(s.min, s.quote, true)) &&
+      (s.benefitType !== "free_units" || (s.perEvery !== null && numberInQuote(s.perEvery, s.quote)));
+    if (!numbersOk) {
+      reject("slab", "Slab", slabText(s), s.quote, NUMBERS_MISSING);
+      return false;
+    }
+    return true;
+  });
+  out.caseSizes = out.caseSizes.filter((c) => {
+    if (ok(c.quote) && numberInQuote(c.units, c.quote)) return true;
+    reject("case", "Case size", `${c.product}: ${c.units} units`, c.quote, ok(c.quote) ? NUMBERS_MISSING : undefined);
+    return false;
+  });
+  if (out.capPerRetailer.value !== null && ok(out.capPerRetailer.quote) && !numberInQuote(out.capPerRetailer.value, out.capPerRetailer.quote)) {
+    reject("capPerRetailer", "Cap per retailer", String(out.capPerRetailer.value), out.capPerRetailer.quote, NUMBERS_MISSING);
+    out.capPerRetailer = { value: null, quote: "" };
+  }
+
+  const p = out.products;
+  const hasScope = p.allProducts || p.includeCodes.length + p.includeNames.length + p.excludeCodes.length + p.excludeNames.length > 0;
+  if (hasScope && !ok(p.quote) && !productNamesCited(p, source, pages)) {
+    reject("products", "Products", describeScope(p), p.quote);
+    out.products = { allProducts: false, includeCodes: [], includeNames: [], excludeCodes: [], excludeNames: [], quote: "" };
+  }
+
+  out.conditions = out.conditions.filter((c) => {
+    if (ok(c.quote)) return true;
+    reject("condition", "Condition", c.text, c.quote);
+    return false;
+  });
+  out.workedExamples = out.workedExamples.filter((e) => {
+    if (ok(e.quote)) return true;
+    reject("example", "Worked example", String(e.expectedBenefit), e.quote);
+    return false;
+  });
+  return { reading: out, rejected };
 }
 
 /* ---------- 2. Two independent readings ---------- */

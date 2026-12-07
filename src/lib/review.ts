@@ -8,7 +8,7 @@ import { decideProducts, type RegisterProduct } from "./rule";
  * wrong answers: anything not backed by the circular, or read differently by two models, stops here.
  */
 
-export type IssueKind = "quote" | "disagreement" | "question" | "example" | "second_reader" | "unsupported" | "products";
+export type IssueKind = "rejected" | "quote" | "disagreement" | "question" | "example" | "second_reader" | "unsupported" | "products";
 
 export interface Issue {
   id: string;
@@ -24,6 +24,16 @@ const MONEY_FIELDS = new Set(["validFrom", "validTo", "channels", "products", "b
 export function issuesFor(a: CircularAnalysis): Issue[] {
   if (!a.primary.isScheme) return [];
   const out: Issue[] = [];
+  // Values that could not be cited were already removed; the person sees each one and why.
+  (a.rejected ?? []).forEach((r, i) =>
+    out.push({
+      id: `rejected:${i}:${r.field}`,
+      kind: "rejected",
+      field: r.field,
+      title: `Rejected: ${r.label.toLowerCase()} "${r.value}", because ${r.reason}`,
+      detail: `${r.quote.trim() ? `The reading quoted "${r.quote}", but those words are not in the circular. ` : ""}It is not used. If the circular does state it, enter it yourself in the rule.`,
+    }),
+  );
   for (const q of a.quoteChecks) {
     const drivesMoney = MONEY_FIELDS.has(q.field) || q.field.startsWith("slab:") || q.field.startsWith("case:");
     if (!drivesMoney || q.status === "ok") continue;
@@ -49,6 +59,30 @@ export function issuesFor(a: CircularAnalysis): Issue[] {
       detail: `The quote is "${s.quote}". Both readings can make the same mistake, so check how this slab is paid and correct it below.`,
     });
   });
+  a.primary.slabs.forEach((s, i) => {
+    const other = otherAmountsInRow(s);
+    if (other.length === 0) return;
+    out.push({
+      id: `slabrow:${i}`,
+      kind: "quote",
+      field: `slab:${i}`,
+      title: `Slab ${i + 1}: its row also lists ${other.join(", ")}`,
+      detail: `The row is "${s.quote}". A row with several amounts usually pays different products differently, and the rule card pays one amount to every product. Check which products this slab is for, and split them if needed.`,
+    });
+  });
+  const ranges = new Map<string, Slab[]>();
+  for (const s of a.primary.slabs) {
+    const k = `${s.min}|${s.max ?? "+"}`;
+    ranges.set(k, [...(ranges.get(k) ?? []), s]);
+  }
+  for (const [k, list] of ranges)
+    if (list.length > 1 && new Set(list.map(pays)).size > 1)
+      out.push({
+        id: `slabdup:${k}`,
+        kind: "quote",
+        title: `Two slabs cover the same range but pay ${list.map(pays).join(" and ")}`,
+        detail: "The scheme most likely pays different products different amounts in this range. One rule card cannot do that; split it into one rule per product group, or keep only the slab that applies.",
+      });
   for (const d of a.disagreements)
     out.push({
       id: `diff:${d.field}`,
@@ -92,6 +126,28 @@ const PER_UNIT = /(\bper\s*|\/\s*)(unit|units|pc|pcs|piece|pieces)\b/i;
 const PER_CASE = /(\bper\s*|\/\s*)(case|cases|carton|cartons)\b/i;
 
 /** "per unit" or "per case" when the slab's own quote says so but the reading pays the slab another way. */
+/**
+ * Other money amounts written in a slab's own row that the slab does not use. "Slab A | 70 | Rs 450 | Rs 250 | Rs 200"
+ * read as Rs 450 per unit leaves Rs 250 and Rs 200 unexplained: the row pays different products differently.
+ * Percent slabs look at other percentages; rupee slabs at rupee amounts and bare number cells of a table row.
+ */
+export function otherAmountsInRow(s: Slab): string[] {
+  const used = [s.benefitValue, s.min, s.max ?? -1, (s.max ?? -2) + 1, s.perEvery ?? -1];
+  const near = (n: number) => used.some((u) => Math.abs(u - n) <= Math.max(0.011, Math.abs(u) * 0.0005));
+  const found: number[] = [];
+  if (s.benefitType === "percent") {
+    for (const m of s.quote.matchAll(/(\d+(?:\.\d+)?)\s*%/g)) found.push(parseFloat(m[1]));
+  } else {
+    for (const m of s.quote.matchAll(/(?:₹|\brs\.?|\binr)\s*(\d[\d,]*(?:\.\d+)?)/gi)) found.push(parseFloat(m[1].replace(/,/g, "")));
+    for (const cell of s.quote.split("|")) {
+      const m = cell.trim().match(/^(\d[\d,]*(?:\.\d+)?)\s*(?:\/-)?$/);
+      if (m) found.push(parseFloat(m[1].replace(/,/g, "")));
+    }
+  }
+  const extra = [...new Set(found.filter((n) => n > 0 && !near(n)))];
+  return extra.map((n) => (s.benefitType === "percent" ? `${n}%` : `Rs ${n.toLocaleString("en-IN")}`));
+}
+
 export function slabQuoteConflict(s: Slab): string | null {
   if (PER_UNIT.test(s.quote) && s.benefitType !== "per_unit" && s.benefitType !== "free_units") return "per unit";
   if (PER_CASE.test(s.quote) && (s.benefitType === "percent" || s.benefitType === "flat" || s.benefitType === "per_unit")) return "per case";

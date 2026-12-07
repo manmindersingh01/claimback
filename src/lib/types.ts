@@ -134,6 +134,36 @@ export const SchemeReadingSchema = z.object({
 });
 export type SchemeReading = z.infer<typeof SchemeReadingSchema>;
 
+/**
+ * What the model is asked to return. Same as SchemeReadingSchema, except "counted per" and "measured in" may be
+ * null (or an unexpected word) when a scheme does not say or does not fit; toReading turns that into a value the
+ * person must confirm instead of failing the whole reading.
+ */
+export const SchemeReadingModelSchema = SchemeReadingSchema.extend({
+  basis: z.object({
+    value: z
+      .string()
+      .nullable()
+      .describe("One of: invoice_line (each product line on its own), invoice (all scheme products on one bill added together), retailer_period (each retailer's total over the scheme period). null if the circular does not say."),
+    quote: quote("how the quantity is counted (per bill, per invoice, per month)"),
+  }),
+  measure: z.object({
+    value: z.string().nullable().describe("One of: units, cases, value. null if the circular does not say."),
+    quote: quote("the unit the slabs are written in"),
+  }),
+});
+
+export function toReading(m: z.infer<typeof SchemeReadingModelSchema>): SchemeReading {
+  const basis = (BASES as readonly string[]).includes(m.basis.value ?? "") ? (m.basis.value as Basis) : null;
+  const measure = (MEASURES as readonly string[]).includes(m.measure.value ?? "") ? (m.measure.value as Measure) : null;
+  return {
+    ...m,
+    // An unknown value gets a placeholder with no quote, which the review lists as "no sentence backs this".
+    basis: basis ? { value: basis, quote: m.basis.quote } : { value: "invoice", quote: "" },
+    measure: measure ? { value: measure, quote: m.measure.quote } : { value: "value", quote: "" },
+  };
+}
+
 /* ---------------- Engine records ---------------- */
 
 export interface SalesLine {

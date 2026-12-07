@@ -10,9 +10,11 @@
     "test": "vitest run",
     "typecheck": "next typegen && tsc --noEmit",
     "fixtures": "tsx scripts/make-fixtures.ts",
-    "eval": "node --env-file-if-exists=.env.local --import tsx scripts/eval.ts"
+    "eval": "node --env-file-if-exists=.env.local --import tsx scripts/eval.ts",
+    "real-pdf": "node --env-file-if-exists=.env.local --import tsx scripts/real-pdf.ts"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

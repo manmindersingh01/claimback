@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CircularAnalysis } from "@/lib/server/circular";
+import type { DocumentAnalysis, Progress, SchemeEntry } from "@/lib/server/document";
 import type { ClaimsSheet, SalesSheet } from "@/lib/server/sheet";
 import type { ApprovedRule } from "@/lib/types";
 import { approveRule, decideProducts, draftFromReading, listProducts, type RuleDraft } from "@/lib/rule";
@@ -9,7 +10,7 @@ import { issuesFor, missingCaseSizes, productDisagreement } from "@/lib/review";
 import { checkClaims } from "@/lib/engine";
 import { compareClaims } from "@/lib/compare";
 import { formatPaise } from "@/lib/normalize";
-import { ApiError, postForm, sampleFile, setPasscode } from "@/lib/client/api";
+import { ApiError, postForm, postJson, postStream, sampleFile, setPasscode } from "@/lib/client/api";
 import { Shell, type StepId } from "@/components/Shell";
 import { StepCircular, StepSheet, type Load } from "@/components/Steps";
 import { StepReview } from "@/components/StepReview";
@@ -17,8 +18,26 @@ import { StepResult } from "@/components/StepResult";
 import { Alert, Button, Card, inputClass } from "@/components/kit";
 import sampleIndex from "../../public/samples/index.json";
 
+type Sample = { id: string; file: string; label: string };
+
 export default function Home() {
-  const samples = sampleIndex;
+  // Optional samples that exist only on this machine (public/samples/local.json, not committed), such as a real circular.
+  const [localSamples, setLocalSamples] = useState<Sample[]>([]);
+  const samples = useMemo(() => ({ ...sampleIndex, circulars: [...localSamples, ...sampleIndex.circulars] }), [localSamples]);
+  const [doc, setDoc] = useState<DocumentAnalysis | null>(null);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/samples/local.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { circulars?: Sample[] } | null) => alive && j?.circulars && setLocalSamples(j.circulars))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [step, setStep] = useState<StepId>("circular");
   const [circular, setCircular] = useState<Load<CircularAnalysis>>({ state: "idle" });
   const [sales, setSales] = useState<Load<SalesSheet>>({ state: "idle" });
@@ -54,7 +73,23 @@ export default function Home() {
     };
   }
 
+  function startRule(a: CircularAnalysis) {
+    setResolved({});
+    setOverrides({});
+    setApprovedKey(null);
+    setDraft(draftFromReading(a.primary));
+    setCircular({ state: "done", data: a });
+  }
+
   async function readCircular(input: File | string): Promise<CircularAnalysis | null> {
+    const isPdf = typeof input !== "string" && (input.type === "application/pdf" || input.name.toLowerCase().endsWith(".pdf"));
+    setDoc(null);
+    setProgress(null);
+    setPdfUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return isPdf ? URL.createObjectURL(input as File) : null;
+    });
+    if (isPdf) return readPdf(input as File);
     setCircular({ state: "busy", name: typeof input === "string" ? "the pasted text" : input.name });
     setResolved({});
     setOverrides({});
@@ -69,6 +104,51 @@ export default function Home() {
       return a;
     } catch (e) {
       fail(setCircular, () => readCircular(input))(e);
+      return null;
+    }
+  }
+
+  /** PDFs go through the page-by-page reader: short text PDFs come back as one circular, long ones as a scheme list. */
+  async function readPdf(file: File): Promise<CircularAnalysis | null> {
+    setCircular({ state: "busy", name: file.name });
+    setApprovedKey(null);
+    const form = new FormData();
+    form.append("file", file);
+    try {
+      const result = await postStream<CircularAnalysis | DocumentAnalysis, Progress>("/api/document", form, setProgress);
+      setProgress(null);
+      if (result.mode === "single") {
+        startRule(result);
+        return result;
+      }
+      setDoc(result);
+      setCircular({ state: "idle" });
+      const calculable = result.schemes.filter((s) => s.calculable);
+      if (result.schemes.length === 1 && calculable.length === 1) return readScheme(calculable[0], result);
+      return null;
+    } catch (e) {
+      setProgress(null);
+      fail(setCircular, () => readPdf(file))(e);
+      return null;
+    }
+  }
+
+  /** Reads one scheme of a long circular from its own pages. */
+  async function readScheme(s: SchemeEntry, d: DocumentAnalysis | null = doc): Promise<CircularAnalysis | null> {
+    if (!d) return null;
+    setCircular({ state: "busy", name: s.title });
+    try {
+      const pages = d.pages.filter((p) => p.n >= s.firstPage && p.n <= s.lastPage).map((p) => ({ n: p.n, text: p.text, layerText: p.layerText }));
+      const a = await postJson<CircularAnalysis>("/api/scheme", {
+        name: d.name,
+        transcribed: d.pages.some((p) => p.transcribed),
+        scheme: { id: s.id, title: s.title, firstPage: s.firstPage, lastPage: s.lastPage },
+        pages,
+      });
+      startRule(a);
+      return a;
+    } catch (e) {
+      fail(setCircular, () => readScheme(s, d))(e);
       return null;
     }
   }
@@ -107,7 +187,7 @@ export default function Home() {
     setDemo(true);
     go("circular");
     const [c, s, k] = await Promise.all([
-      fromSample("circular", samples.circulars[0].file),
+      fromSample("circular", sampleIndex.circulars[0].file), // always the Winter Care demo, never a local extra
       fromSample("sales", samples.register),
       fromSample("claims", samples.claims),
     ]);
@@ -253,13 +333,23 @@ export default function Home() {
       {shown === "circular" && (
         <StepCircular
           load={circular}
+          doc={doc}
+          progress={progress}
           samples={samples.circulars}
           issues={issues.length}
           onFile={(f) => readCircular(f)}
           onText={(t) => readCircular(t)}
           onSample={(file) => fromSample("circular", file)}
+          onPickScheme={(sch) => readScheme(sch)}
+          onBackToSchemes={() => {
+            setApprovedKey(null);
+            setCircular({ state: "idle" });
+          }}
           onContinue={() => go(salesSheet ? (claimsSheet ? "review" : "claim") : "register")}
-          onReset={() => setCircular({ state: "idle" })}
+          onReset={() => {
+            setDoc(null);
+            setCircular({ state: "idle" });
+          }}
         />
       )}
       {shown === "register" && (
@@ -287,6 +377,7 @@ export default function Home() {
       )}
       {shown === "review" && analysis && draft && decisions && (
         <StepReview
+          pdfUrl={pdfUrl}
           analysis={analysis}
           draft={draft}
           onDraft={setDraft}

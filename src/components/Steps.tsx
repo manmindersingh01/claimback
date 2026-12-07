@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import type { CircularAnalysis } from "@/lib/server/circular";
+import type { DocumentAnalysis, Progress, SchemeEntry } from "@/lib/server/document";
+import { pageRange } from "@/lib/cite";
 import type { ClaimsSheet, SalesSheet } from "@/lib/server/sheet";
 import { Alert, Badge, Button, Card, Chevron, Divider, ListRow, Spinner, ToneIcon, Upload, cx } from "./kit";
 import { Cost } from "./Cost";
@@ -41,20 +43,28 @@ function Fact({ label, value, tone = "plain" }: { label: string; value: ReactNod
 
 export function StepCircular({
   load,
+  doc,
+  progress,
   samples,
   issues,
   onFile,
   onText,
   onSample,
+  onPickScheme,
+  onBackToSchemes,
   onContinue,
   onReset,
 }: {
   load: Load<CircularAnalysis>;
+  doc: DocumentAnalysis | null;
+  progress: Progress | null;
   samples: Sample[];
   issues: number;
   onFile: (f: File) => void;
   onText: (t: string) => void;
   onSample: (file: string) => void;
+  onPickScheme: (s: SchemeEntry) => void;
+  onBackToSchemes: () => void;
   onContinue: () => void;
   onReset: () => void;
 }) {
@@ -65,9 +75,22 @@ export function StepCircular({
   if (load.state === "busy")
     return (
       <Card>
-        <Working name={load.name}>Two AI models read it separately. Then code checks that every rule they found is quoted word for word from the circular. This takes 20 to 60 seconds.</Working>
+        <Working name={load.name}>
+          {progress ? (
+            <>
+              {progress.stage === "pages" ? `Reading page ${progress.done} of ${progress.total}. Every page is read as an image, so tables inside pictures are read too.` : `Finding the schemes: part ${progress.done} of ${progress.total}. Each scheme's heading must be found on the page it names.`}
+              <span className="mx-auto mt-4 block h-1.5 w-64 overflow-hidden rounded-full bg-canvas">
+                <span className="block h-full rounded-full bg-forest transition-all" style={{ width: `${Math.round((100 * progress.done) / Math.max(1, progress.total)) * (progress.stage === "pages" ? 0.8 : 1)}%` }} />
+              </span>
+            </>
+          ) : (
+            "Two AI models read it separately. Then code checks that every rule they found is quoted word for word from the circular. This takes 5 to 30 seconds."
+          )}
+        </Working>
       </Card>
     );
+
+  if (doc && load.state !== "done") return <SchemeList doc={doc} onPick={onPickScheme} onReset={onReset} error={load.state === "error" ? load.message : null} />;
 
   if (load.state === "done") {
     const a = load.data;
@@ -115,7 +138,7 @@ export function StepCircular({
           )}
           <div className="min-w-0">
             <div className="text-xl font-semibold tracking-[-0.02em]">{r.title || "Scheme read"}</div>
-            <div className="mt-1 text-[15px] text-ink-2">{[r.schemeCode.value, r.brand.value, a.source.name].filter(Boolean).join(" · ")}</div>
+            <div className="mt-1 text-[15px] text-ink-2">{[r.schemeCode.value, r.brand.value, a.source.name, a.scheme ? pageRange(a.scheme.firstPage, a.scheme.lastPage) : null].filter(Boolean).join(" · ")}</div>
           </div>
         </div>
         <div className="mt-6 rounded-3xl bg-canvas px-5 py-1">
@@ -130,8 +153,8 @@ export function StepCircular({
         </div>
         <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
           <Button onClick={onContinue}>Continue</Button>
-          <Button kind="secondary" onClick={onReset}>
-            Use a different circular
+          <Button kind="secondary" onClick={doc ? onBackToSchemes : onReset}>
+            {doc ? "Pick another scheme" : "Use a different circular"}
           </Button>
         </div>
         <div className="mt-5">
@@ -314,6 +337,98 @@ export function StepSheet({
           </Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/* ---------------- A long circular: the schemes found in it ---------------- */
+
+const KIND_LABEL: Record<SchemeEntry["kind"], string> = {
+  percent: "Percentage",
+  per_unit: "Rupees per unit",
+  quantity_slab: "Quantity slabs",
+  value_slab: "Value slabs",
+  growth_slab: "Growth slabs",
+  free_goods: "Free goods",
+  gift_or_trip: "Gifts or trips",
+  price_list: "Price list",
+  other: "Other",
+};
+
+function SchemeList({ doc, onPick, onReset, error }: { doc: DocumentAnalysis; onPick: (s: SchemeEntry) => void; onReset: () => void; error: string | null }) {
+  const [all, setAll] = useState(false);
+  const calculable = doc.schemes.filter((s) => s.calculable);
+  const shown = all ? doc.schemes : calculable;
+  const images = doc.pages.filter((p) => p.transcribed && p.layerText.replace(/\s+/g, "").length < 200).length;
+  return (
+    <Card>
+      {error && (
+        <div className="mb-5">
+          <Alert tone="negative" title="Could not read that scheme">
+            {error}
+          </Alert>
+        </div>
+      )}
+      <div className="flex items-start gap-4">
+        <Badge tone="lime" size={56}>
+          PDF
+        </Badge>
+        <div className="min-w-0">
+          <div className="text-xl font-semibold tracking-[-0.02em]">
+            {doc.schemes.length} schemes found in {doc.pageCount} pages
+          </div>
+          <div className="mt-1 text-[15px] text-ink-2">{doc.name}</div>
+        </div>
+      </div>
+      <div className="mt-6 rounded-3xl bg-canvas px-5 py-1">
+        <Fact label="Pages read" value={`${doc.pageCount}, ${images} of them mostly images`} />
+        <Fact label="Schemes whose heading was found on its page" value={doc.schemes.length} tone="good" />
+        <Fact label="Rejected: heading not on the page it named" value={doc.rejected.length} tone={doc.rejected.length ? "warn" : "good"} />
+        <Fact label="Can be worked out from a sales register" value={calculable.length} />
+      </div>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-base font-semibold">Pick the scheme to check</div>
+        <Button kind="tertiary" size="sm" onClick={() => setAll((v) => !v)}>
+          {all ? `Show only the ${calculable.length} that can be calculated` : `Show all ${doc.schemes.length}, including gifts and price lists`}
+        </Button>
+      </div>
+      <div className="mt-2">
+        {shown.map((s) => (
+          <ListRow
+            key={s.id}
+            onClick={s.calculable ? () => onPick(s) : undefined}
+            icon={<Badge size={52}>{s.firstPage === s.lastPage ? `p.${s.firstPage}` : `p.${s.firstPage}+`}</Badge>}
+            title={s.title}
+            subtitle={
+              <>
+                <span className="font-semibold text-ink-2">{KIND_LABEL[s.kind]}</span> · {s.summary}
+                {!s.calculable && <span className="ml-1 text-warn"> Not calculable from a sales register.</span>}
+              </>
+            }
+            right={s.calculable ? <Chevron /> : undefined}
+          />
+        ))}
+      </div>
+      {doc.rejected.length > 0 && (
+        <details className="mt-4 text-sm text-ink-2">
+          <summary className="cursor-pointer font-semibold text-forest underline underline-offset-4">Rejected: {doc.rejected.length} possible schemes that could not be cited</summary>
+          <ul className="mt-2 space-y-1 pl-1">
+            {doc.rejected.map((r, i) => (
+              <li key={i}>
+                {r.title} ({r.pages}): {r.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="mt-6">
+        <Button kind="secondary" block onClick={onReset}>
+          Use a different circular
+        </Button>
+      </div>
+      <div className="mt-5">
+        <Cost usage={doc.usage} label="AI cost of reading this document" />
+      </div>
     </Card>
   );
 }

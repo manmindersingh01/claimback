@@ -1,7 +1,8 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { LlmError, MODELS, plainText, structured, type Usage } from "./llm";
-import { SchemeReadingSchema, type SchemeReading } from "../types";
-import { checkExamples, checkQuotes, compareReadings, type Disagreement, type ExampleCheck, type FieldCheck } from "../rule";
+import { SchemeReadingModelSchema, toReading, type SchemeReading } from "../types";
+import { checkExamples, checkQuotes, compareReadings, enforceCitations, type Disagreement, type ExampleCheck, type FieldCheck, type RejectedField } from "../rule";
+import { joinPages, type SourcePage } from "../cite";
 
 /*
  * Reading a circular:
@@ -16,11 +17,14 @@ export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 
 export interface CircularAnalysis {
-  source: { kind: "pdf" | "image" | "text"; transcribed: boolean; text: string; name: string };
-  primary: SchemeReading;
-  second: SchemeReading | null;
+  mode: "single";
+  source: { kind: "pdf" | "image" | "text"; transcribed: boolean; text: string; name: string; pages?: SourcePage[] };
+  scheme?: { id: string; title: string; firstPage: number; lastPage: number };
+  primary: SchemeReading; // after uncited values were removed
+  second: SchemeReading | null; // the same, for the second reading
   secondError: string | null;
   quoteChecks: FieldCheck[];
+  rejected: RejectedField[]; // values the first reading gave that could not be cited, so are not used
   disagreements: Disagreement[];
   examples: ExampleCheck[];
   usage: Usage[];
@@ -92,27 +96,52 @@ export async function analyzeCircular(
   if (src.text.replace(/\s+/g, "").length < 20)
     throw new LlmError("There is almost no readable text in this circular. Check the file or paste the text.", 422);
   if (src.text.length > 60_000) throw new LlmError("This document is too long for a circular. Upload just the scheme notice.", 413);
+  const r = await readAndCheck(`<circular>\n${src.text}\n</circular>`, src.text);
+  return { mode: "single", source: { kind: src.kind, transcribed: src.transcribed, text: src.text, name: src.name }, ...r, usage: [...src.usage, ...r.usage] };
+}
 
-  const content = `<circular>\n${src.text}\n</circular>`;
+/** Reads one scheme out of a long circular, using only that scheme's pages. Every quote gets its page number. */
+export async function analyzeScheme(input: {
+  name: string;
+  pages: SourcePage[];
+  scheme: { id: string; title: string; firstPage: number; lastPage: number };
+  transcribed: boolean;
+}): Promise<CircularAnalysis> {
+  const { scheme } = input;
+  const pages = input.pages.filter((p) => p.n >= scheme.firstPage && p.n <= scheme.lastPage).sort((a, b) => a.n - b.n);
+  if (pages.length === 0) throw new LlmError("Those pages are not in the document.", 400);
+  if (pages.length > 12) throw new LlmError("A single scheme should not span more than 12 pages. Pick a narrower scheme.", 413);
+  const text = joinPages(pages);
+  const content = `<circular>\n${text}\n</circular>\n\nThis is part of a longer circular that holds several schemes. Fill the rule card only for the scheme titled "${scheme.title}" on ${scheme.firstPage === scheme.lastPage ? `page ${scheme.firstPage}` : `pages ${scheme.firstPage} to ${scheme.lastPage}`}. Ignore every other scheme on these pages; they are read separately.`;
+  const r = await readAndCheck(content, text, pages);
+  return {
+    mode: "single",
+    source: { kind: "pdf", transcribed: input.transcribed, text, name: input.name, pages },
+    scheme,
+    ...r,
+  };
+}
+
+async function readAndCheck(content: string, text: string, pages?: SourcePage[]): Promise<Omit<CircularAnalysis, "mode" | "source" | "scheme">> {
   const [a, b] = await Promise.allSettled([
     // Thinking off and plain JSON mode: measured 2-6 s per reading instead of 20-90 s, with the same answers
     // on the sample circulars. Zod still checks every answer, and code checks every quote.
-    structured({ step: "read circular", model: MODELS.reader, system: READ_SYSTEM, content, schema: SchemeReadingSchema, effort: "off", format: "json" }),
-    structured({ step: "second reading", model: MODELS.second, system: READ_SYSTEM, content, schema: SchemeReadingSchema, effort: "off", format: "json" }),
+    structured({ step: "read circular", model: MODELS.reader, system: READ_SYSTEM, content, schema: SchemeReadingModelSchema, effort: "off", format: "json" }),
+    structured({ step: "second reading", model: MODELS.second, system: READ_SYSTEM, content, schema: SchemeReadingModelSchema, effort: "off", format: "json" }),
   ]);
   if (a.status === "rejected") throw a.reason;
-  const primary = a.value.data;
-  const second = b.status === "fulfilled" ? b.value.data : null;
-  const usage = [...src.usage, a.value.usage, ...(b.status === "fulfilled" ? [b.value.usage] : [])];
-
+  // Anything either reading cannot cite is removed before it is compared, shown or used.
+  const first = enforceCitations(toReading(a.value.data), text, pages);
+  const second = b.status === "fulfilled" ? enforceCitations(toReading(b.value.data), text, pages).reading : null;
+  const primary = first.reading;
   return {
-    source: { kind: src.kind, transcribed: src.transcribed, text: src.text, name: src.name },
     primary,
     second,
     secondError: b.status === "rejected" ? (b.reason instanceof Error ? b.reason.message : "Second reading failed") : null,
-    quoteChecks: checkQuotes(primary, src.text),
+    quoteChecks: checkQuotes(primary, text, pages),
+    rejected: first.rejected,
     disagreements: second ? compareReadings(primary, second) : [],
     examples: primary.isScheme ? checkExamples(primary) : [],
-    usage,
+    usage: [a.value.usage, ...(b.status === "fulfilled" ? [b.value.usage] : [])],
   };
 }

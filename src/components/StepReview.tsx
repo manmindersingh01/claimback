@@ -22,6 +22,7 @@ const BENEFIT_LABEL: Record<Slab["benefitType"], string> = {
 const MEASURE_LABEL: Record<string, string> = { units: "units", cases: "cases", value: "rupees before GST" };
 
 export function StepReview(props: {
+  pdfUrl?: string | null;
   analysis: CircularAnalysis;
   draft: RuleDraft;
   onDraft: (d: RuleDraft) => void;
@@ -46,7 +47,7 @@ export function StepReview(props: {
   return (
     <>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-        <SourcePanel analysis={analysis} active={active} />
+        <SourcePanel analysis={analysis} active={active} pdfUrl={props.pdfUrl ?? null} />
 
         <div className="space-y-6">
           <Card>
@@ -277,7 +278,7 @@ function Row({
         {status && (
           <span className={cx("mt-1 flex shrink-0 items-center gap-1.5 text-[13px] font-semibold", status === "ok" ? "text-pos" : status === "no_quote" ? "text-warn" : "text-neg")}>
             <ToneIcon tone={status === "ok" ? "positive" : status === "no_quote" ? "warning" : "negative"} className="h-4 w-4" />
-            {status === "ok" ? "Quoted" : status === "no_quote" ? "No source" : "Not in circular"}
+            {status === "ok" ? (check?.page ? `Quoted, p. ${check.page}` : "Quoted") : status === "no_quote" ? "No source" : "Not in circular"}
           </span>
         )}
       </div>
@@ -344,7 +345,15 @@ function IssueBlock({ issue, value, onChange, onShow }: { issue: Issue; value: s
           <Check
             checked={done}
             onChange={(v) => onChange(v ? "checked" : null)}
-            label={issue.kind === "question" ? "Answered. The rule is set correctly" : issue.kind === "unsupported" ? "Understood. Leave this part out" : "Checked against the circular"}
+            label={
+              issue.kind === "question"
+                ? "Answered. The rule is set correctly"
+                : issue.kind === "unsupported"
+                  ? "Understood. Leave this part out"
+                  : issue.kind === "rejected"
+                    ? "Understood. It is not used unless I enter it"
+                    : "Checked against the circular"
+            }
           />
         </div>
       )}
@@ -357,7 +366,34 @@ function IssueBlock({ issue, value, onChange, onShow }: { issue: Issue; value: s
   );
 }
 
-function SourcePanel({ analysis, active }: { analysis: CircularAnalysis; active: string | null }) {
+const PAGE_LINE = /(=== Page \d+ ===)/;
+
+/** Source text with each page marker shown as a page heading (and a link into the PDF when we have it). */
+function withPageHeadings(text: string, pdfUrl: string | null) {
+  const parts = text.split(PAGE_LINE);
+  return parts.map((part, i) => {
+    const m = part.match(/^=== Page (\d+) ===$/);
+    if (!m) {
+      // The heading is a block of its own, so the line breaks around a marker would show as blank lines.
+      let t = part;
+      if (i > 0 && PAGE_LINE.test(parts[i - 1])) t = t.replace(/^\n/, "");
+      if (i < parts.length - 1 && PAGE_LINE.test(parts[i + 1])) t = t.replace(/\n+$/, "");
+      return t;
+    }
+    return (
+      <span key={`pg${i}`} className="mb-1 mt-3 flex items-center justify-between border-b border-line pb-1 font-sans text-[13px] font-semibold text-ink-2 first:mt-0">
+        <span>Page {m[1]}</span>
+        {pdfUrl && (
+          <a href={`${pdfUrl}#page=${m[1]}`} target="_blank" rel="noreferrer" className="text-forest underline underline-offset-2">
+            Open this page of the PDF
+          </a>
+        )}
+      </span>
+    );
+  });
+}
+
+function SourcePanel({ analysis, active, pdfUrl }: { analysis: CircularAnalysis; active: string | null; pdfUrl: string | null }) {
   const box = useRef<HTMLDivElement>(null);
   const { pieces, found } = useMemo(() => {
     const marks: Mark[] = [];
@@ -374,7 +410,11 @@ function SourcePanel({ analysis, active }: { analysis: CircularAnalysis; active:
   useEffect(() => {
     if (!active || !box.current) return;
     const el = box.current.querySelector<HTMLElement>(`[data-marks~="${CSS.escape(active)}"]`);
-    if (el) box.current.scrollTo({ top: Math.max(0, el.offsetTop - box.current.clientHeight / 3), behavior: "smooth" });
+    if (!el) return;
+    box.current.scrollTo({ top: Math.max(0, el.offsetTop - box.current.clientHeight / 3), behavior: "smooth" });
+    // On narrow screens the circular sits above the rules, out of sight: bring it into view as well.
+    const r = box.current.getBoundingClientRect();
+    if (r.bottom < 120 || r.top > window.innerHeight - 120) box.current.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [active]);
 
   const kind = analysis.source.kind;
@@ -384,17 +424,25 @@ function SourcePanel({ analysis, active }: { analysis: CircularAnalysis; active:
         <Badge>{kind === "pdf" ? "PDF" : kind === "image" ? "IMG" : "TXT"}</Badge>
         <div className="min-w-0">
           <div className="truncate text-base font-semibold">{analysis.source.name}</div>
-          <div className="text-sm text-ink-2">{analysis.source.transcribed ? "Image, transcribed by AI. Check it against the original." : kind === "pdf" ? "Text taken from the PDF" : "As written"}</div>
+          <div className="text-sm text-ink-2">
+            {analysis.scheme
+              ? `${analysis.scheme.firstPage === analysis.scheme.lastPage ? `Page ${analysis.scheme.firstPage}` : `Pages ${analysis.scheme.firstPage} to ${analysis.scheme.lastPage}`} only, read from the page images`
+              : analysis.source.transcribed
+                ? "Image, transcribed by AI. Check it against the original."
+                : kind === "pdf"
+                  ? "Text taken from the PDF"
+                  : "As written"}
+          </div>
         </div>
       </div>
       <div ref={box} className="relative mt-5 max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded-3xl bg-canvas p-5 text-[15px] leading-7 text-ink sm:p-6">
         {pieces.map((p, i) =>
           p.ids.length ? (
             <mark key={i} data-marks={p.ids.join(" ")} className={cx("rounded-[4px] px-0.5 text-ink transition-colors", active && p.ids.includes(active) ? "bg-lime shadow-[0_0_0_2px_#9fe870]" : "bg-lime-soft")}>
-              {p.text}
+              {withPageHeadings(p.text, pdfUrl)}
             </mark>
           ) : (
-            <span key={i}>{p.text}</span>
+            <span key={i}>{withPageHeadings(p.text, pdfUrl)}</span>
           ),
         )}
       </div>
