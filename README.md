@@ -2,7 +2,7 @@
 
 Check a distributor's scheme claim against the company's circular, line by line, before it is filed.
 
-- Live demo: _link to add after deploy_
+- Live demo: https://claimback-swart.vercel.app (the passcode is sent separately; it only guards the AI calls, so strangers cannot spend the API credits)
 - Screen recording (2 to 3 minutes): _link to add_
 - Time log: [TIMELOG.md](TIMELOG.md)
 - Independent verification report: [VERIFICATION.md](VERIFICATION.md)
