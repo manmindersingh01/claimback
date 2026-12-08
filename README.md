@@ -5,7 +5,7 @@ Every rule it uses is cited to the exact words and page it came from, and anythi
 Provable, not probable.
 
 - Live demo: https://claimback-swart.vercel.app (the passcode is sent separately; it only guards the AI calls)
-- Screen recording: sent with the email (1:47, `claimback-demo.mp4`)
+- Screen recording: sent with the email (1:46, `claimback-demo.mp4`)
 - Time log: [TIMELOG.md](TIMELOG.md)
 
 ## The problem
@@ -32,6 +32,14 @@ Scheme claims are where the AI does the hard part (turning loosely written rules
 **What I learned from someone who files claims:** _to add after the call._
 
 ## How it works
+
+A claim check needs files from two sides, so the app asks for them separately:
+
+- **From the brand:** the scheme circular, the rules of the offer.
+- **From the distributor's accountant:** the sales register (what was actually billed) and, if one is ready, the claim sheet they plan to file.
+
+The circular says what should be paid; the register says what was sold; the claim sheet says what is being asked for.
+ClaimBack works out the first against the second and checks the third.
 
 1. **Circular.** Upload a PDF of any length, a photo, or pasted text. Every page is read: the PDF's text layer (pdf.js), plus a vision model's word-for-word copy of each page image, so tables inside pictures are read too. The schemes in it are listed with their pages; pick one.
 2. **Check the rule.** Two different models read that scheme into a rule card. Code checks every value against the pages, rejects what it cannot cite, and flags anything unclear or read differently. A person settles each flag and approves.
@@ -62,6 +70,7 @@ Two public scheme booklets from two companies, each scored against an answer key
 | Values rejected for no citation | 23 | 61 |
 | Whole document, every scheme | 121 s, about Rs 32 | 192 s, about Rs 47 |
 
+For the real booklets only the circular is uploaded: there is no real sales register to go with them (that would be a distributor's private data), so they show the reading and citation side, not the money side.
 The booklets are not in this repo; `pnpm real-pdf path/to/file.pdf` runs the same path on any PDF and prints every value with its page and every rejection.
 
 **Messy and wrong inputs.** Ten made-up circulars with an answer key: a Hinglish WhatsApp message and its screenshot, missing dates, conflicting end dates, a price list, a display payment, a bundle offer.
@@ -82,8 +91,10 @@ Wrong files (a register as the circular, an empty or damaged file) get a clear m
 | Code does the money | The same answer every time, covered by 67 unit tests. |
 | No database | Files are read for one check and not stored. |
 
-Tradeoff: both readers are DeepSeek models, so their mistakes are less independent than two vendors' would be; the citation checks do not depend on that.
-Every model is an environment variable.
+**Honest tradeoff on the two readers.**
+Today both readers come from one model family (DeepSeek), so they can make the same mistake together; the citation checks do not depend on that, but a second opinion from a different family would be stronger.
+Every model is an environment variable, so pairing, for example, a DeepSeek reader with a Claude, Gemini or Qwen reader is a configuration change, not a code change.
+Which pair works best is an open question I have not tested yet: the next step is to run the same answer keys (`pnpm eval` and `pnpm real-pdf`) across a few pairs and pick on accuracy, cost and speed.
 
 ## Cost per request (measured)
 
@@ -116,6 +127,7 @@ Open http://localhost:3000 and click **Try with sample data**.
 
 ## What I cut
 
+- One file per slot: one circular, one register, one claim sheet. A single WhatsApp message (pasted or as a screenshot) works as a circular, but a whole WhatsApp chat export, an email thread or a folder of mixed files is not accepted yet.
 - No Tally connection, login, history or monthly batch; files in, files out, one scheme at a time.
 - Display payments, bundles across products, price drops and damage claims are flagged, not calculated.
 - Nothing is sent to the brand automatically.
@@ -138,6 +150,9 @@ Details in [TIMELOG.md](TIMELOG.md).
 
 ## Next
 
-The brand's side (one claims desk checking claims from hundreds of distributors with the same evidence), a monthly batch of circulars, a Tally connection, and reading PDFs in the browser to remove the upload limit.
+- **One upload for everything.** Drop in the month's dump (WhatsApp chat exports, email attachments, PDFs, spreadsheets); ClaimBack sorts each file (circular, register, claim sheet, something else), extracts each the right way, and matches circulars to the sales they cover.
+- **Pick the best pair of readers** by trialling model combinations from different families on the same answer keys.
+- **The brand's side:** one claims desk checking claims from hundreds of distributors with the same evidence.
+- A Tally connection, a monthly batch, and reading PDFs in the browser to remove the upload limit.
 
 All sample companies, people and numbers are made up.
