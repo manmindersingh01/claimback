@@ -2,6 +2,7 @@
 
 All times IST, Monday 7 December 2026 unless noted.
 Build time is self-reported; this file is written as the work happens, not afterwards.
+My own hands-on time was about 2 to 2.5 hours: the problem, the architecture, the design decisions and checking results. AI coding agents (Claude Code) wrote the code. The rows below are wall-clock, so they include the agents' working time.
 
 | Time | What |
 |---|---|
