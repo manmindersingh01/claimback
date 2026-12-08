@@ -5,7 +5,7 @@ Every rule it uses is cited to the exact words and page it came from, and anythi
 Provable, not probable.
 
 - Live demo: https://claimback-swart.vercel.app (the passcode is sent separately; it only guards the AI calls)
-- Screen recording: _link to add_
+- Screen recording: sent with the email (1:47, `claimback-demo.mp4`)
 - Time log: [TIMELOG.md](TIMELOG.md)
 
 ## The problem
@@ -133,7 +133,7 @@ Open http://localhost:3000 and click **Try with sample data**.
 
 ## Time log
 
-Monday 7 December 2026: started 13:36; first working version end to end at 20:56 (paused 14:04 to 20:18 waiting for an API key); long circulars with page citations by 22:20; final: _time to add_.
+Monday 7 December 2026: started 13:36; first working version end to end at 20:56 (paused 14:04 to 20:18 waiting for an API key); long circulars with page citations by 22:20; final version 23:05, recording 11:25 on Tuesday 8 December.
 Details in [TIMELOG.md](TIMELOG.md).
 
 ## Next
